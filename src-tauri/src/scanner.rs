@@ -10,6 +10,7 @@ use crate::{
         ModelQuotaSample, SessionAccountAssignment, SessionFileRollup, SessionQuotaRollup,
     },
     pricing::{calculate_cost_usd, PricingSource},
+    session_file,
     types::{
         DailyUsageRow, ModelUsage, ProjectUsage, ScanMetrics, ScanResponse, SessionQuotaWindowUsage,
     },
@@ -17,8 +18,7 @@ use crate::{
 use chrono::{DateTime, Utc};
 use rusqlite::Connection;
 use serde_json::Value;
-#[cfg(test)]
-use std::io::{BufRead, BufReader};
+use std::io::BufRead;
 use std::{
     collections::BTreeMap,
     fs,
@@ -120,28 +120,9 @@ pub(crate) fn default_codex_home() -> PathBuf {
 
 #[cfg(test)]
 fn load_token_usage_events(codex_home: Option<PathBuf>) -> Result<Vec<UsageEvent>, String> {
-    let sessions_dir = codex_home
-        .unwrap_or_else(default_codex_home)
-        .join("sessions");
-    if !sessions_dir.is_dir() {
-        return Ok(Vec::new());
-    }
-
     let mut events = Vec::new();
-    for entry in WalkDir::new(sessions_dir)
-        .into_iter()
-        .filter_map(Result::ok)
-    {
-        if !entry.file_type().is_file() {
-            continue;
-        }
-
-        let path = entry.path();
-        if path.extension().and_then(|ext| ext.to_str()) != Some("jsonl") {
-            continue;
-        }
-
-        load_session_file(path, &mut events)?;
+    for file in find_session_files(codex_home)? {
+        load_session_file(&file.path, &mut events)?;
     }
 
     events.sort_by_key(|event| event.timestamp);
@@ -179,10 +160,12 @@ fn load_daily_rows(
     for file in files {
         active_paths.push(file.cache_key.clone());
         if !assigned_paths.contains(&file.cache_key) {
+            // A previously unseen archive has no reliable current-account attribution.
+            let account = assignment_account.filter(|_| !session_file::is_compressed(&file.path));
             new_assignments.push(SessionAccountAssignment {
                 path: file.cache_key.clone(),
-                account_id: assignment_account.map(|account| account.id.clone()),
-                account_label: assignment_account.map(|account| account.label.clone()),
+                account_id: account.map(|account| account.id.clone()),
+                account_label: account.map(|account| account.label.clone()),
             });
         }
         if let Some(mut rollup) =
@@ -242,7 +225,7 @@ fn find_session_files(codex_home: Option<PathBuf>) -> Result<Vec<SessionFile>, S
         return Ok(Vec::new());
     }
 
-    let mut files = Vec::new();
+    let mut files = BTreeMap::<String, SessionFile>::new();
     for entry in WalkDir::new(sessions_dir)
         .into_iter()
         .filter_map(Result::ok)
@@ -252,20 +235,25 @@ fn find_session_files(codex_home: Option<PathBuf>) -> Result<Vec<SessionFile>, S
         }
 
         let path = entry.path();
-        if path.extension().and_then(|ext| ext.to_str()) != Some("jsonl") {
+        if !session_file::is_session_file(path) {
             continue;
         }
 
         let metadata = entry.metadata().map_err(|error| error.to_string())?;
-        files.push(SessionFile {
+        let cache_key = session_file::logical_path(path).to_string_lossy().to_string();
+        // Codex can briefly retain both representations while compressing or resuming.
+        if files.contains_key(&cache_key) && session_file::is_compressed(path) {
+            continue;
+        }
+        files.insert(cache_key.clone(), SessionFile {
             path: path.to_path_buf(),
-            cache_key: path.to_string_lossy().to_string(),
+            cache_key,
             modified_at_ms: modified_at_ms(&metadata),
             size_bytes: metadata.len() as i64,
         });
     }
 
-    Ok(files)
+    Ok(files.into_values().collect())
 }
 
 fn modified_at_ms(metadata: &fs::Metadata) -> i64 {
@@ -287,7 +275,7 @@ fn load_session_file_with_quota(
     events: &mut Vec<UsageEvent>,
     timezone: &str,
 ) -> Result<(String, SessionQuotaRollup), String> {
-    let content = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let reader = session_file::open_reader(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let mut previous_totals: Option<RawUsage> = None;
     let mut current_model: Option<String> = None;
     let mut current_service_tier: Option<String> = None;
@@ -298,7 +286,8 @@ fn load_session_file_with_quota(
     let mut quota_snapshots = Vec::new();
     let event_start = events.len();
 
-    for line in content.lines() {
+    for line in reader.lines() {
+        let line = line.map_err(|error| format!("{}: {error}", path.display()))?;
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
@@ -646,9 +635,9 @@ fn quota_window_usage(snapshots: &[QuotaSnapshot]) -> SessionQuotaWindowUsage {
 
 #[cfg(test)]
 fn load_prompt_title(path: &Path) -> Result<String, String> {
-    let file = fs::File::open(path).map_err(|error| error.to_string())?;
+    let reader = session_file::open_reader(path).map_err(|error| error.to_string())?;
     let mut has_turn_context = false;
-    for line in BufReader::new(file).lines() {
+    for line in reader.lines() {
         let line = line.map_err(|error| error.to_string())?;
         let trimmed = line.trim();
         if trimmed.is_empty() {
@@ -996,6 +985,112 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static TEMP_DIR_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    #[test]
+    fn compressed_sessions_restore_usage_and_accounts_without_duplicates() {
+        let temp_dir = tempfile_dir();
+        let codex_home = temp_dir.join(".codex");
+        let sessions = codex_home.join("sessions").join("2026").join("07").join("01");
+        fs::create_dir_all(&sessions).unwrap();
+        fs::write(codex_home.join("auth.json"), r#"{"tokens":{"account_id":"current-account"}}"#).unwrap();
+        let raw = [
+            serde_json::json!({"timestamp":"2026-07-01T10:00:00Z","type":"session_meta",
+                "payload":{"id":"01977e3d-d9f6-72b7-93cf-f3f2f83c382c","cwd":"/repo/archive"}}).to_string(),
+            serde_json::json!({"type":"event_msg","payload":{"type":"user_message","message":"Archived request"}}).to_string(),
+            token_context_with_cwd("2026-07-01T10:00:00Z", "gpt-6.1-sol", "/repo/archive"),
+            quota_event("2026-07-01T10:00:00Z", 10.0, 20.0, 1_783_000_000),
+            token_event("2026-07-01T10:01:00Z", "gpt-6.1-sol", 1000, 200, 300, 1300, 1000, 200, 300, 1300),
+            quota_event("2026-07-01T10:05:00Z", 13.0, 21.0, 1_783_000_000),
+        ].join("\n");
+        let paths = ["account-a", "account-b", "unknown"].map(|name| sessions.join(format!("{name}.jsonl")));
+        for path in &paths {
+            fs::write(path, &raw).unwrap();
+        }
+        let mut db = crate::db::open_database(&temp_dir.join("usage.sqlite")).unwrap();
+        let pricing = PricingSource::embedded();
+        scan_codex_usage(&mut db, &pricing, Some(codex_home.clone()), Some("UTC".into())).unwrap();
+        for (path, account) in paths.iter().zip([Some("account-a"), Some("account-b"), None]) {
+            db.execute("UPDATE session_account_assignments SET account_id = ?, account_label = ? WHERE path = ?",
+                rusqlite::params![account, account, path.to_string_lossy().as_ref()]).unwrap();
+        }
+        let assignments = |db: &Connection| {
+            db.prepare("SELECT path, account_id, assigned_at FROM session_account_assignments ORDER BY path")
+                .unwrap().query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?, row.get::<_, String>(2)?)))
+                .unwrap().collect::<Result<Vec<_>, _>>().unwrap()
+        };
+        let original_assignments = assignments(&db);
+        let compressed = zstd::stream::encode_all(raw.as_bytes(), 1).unwrap();
+        for path in &paths {
+            fs::write(path.with_extension("jsonl.zst"), &compressed).unwrap();
+            fs::remove_file(path).unwrap();
+        }
+        // Reproduce the old scanner's deleted rollups while preserving attribution.
+        db.execute("DELETE FROM daily_usage_rollups", []).unwrap();
+        db.execute("DELETE FROM session_file_rollups", []).unwrap();
+        fs::write(sessions.join("unseen.jsonl.zst"), &compressed).unwrap();
+        fs::write(sessions.join("fresh.jsonl"), &raw).unwrap();
+        let recovered = scan_codex_usage(&mut db, &pricing, Some(codex_home.clone()), Some("UTC".into())).unwrap();
+        assert_eq!(recovered.metrics.files_scanned, 5);
+        assert_eq!(recovered.metrics.files_parsed, 5);
+        for original in &original_assignments {
+            assert!(assignments(&db).contains(original));
+        }
+        let range = "custom:2026-07-01_2026-07-01";
+        for (account, tokens) in [("account-a", 1300), ("account-b", 1300), (crate::accounts::UNKNOWN_ACCOUNT_ID, 2600), ("current-account", 1300)] {
+            let overview = crate::overview::get_overview_for_account(&db, range, Some("UTC".into()), &pricing, Some(account)).unwrap();
+            assert_eq!(overview.totals.total_tokens, tokens);
+            assert!(overview.totals.cost_usd > 0.0);
+        }
+        let rows = crate::db::query_all_daily_rows(&db).unwrap();
+        assert_eq!(rows[0].total_tokens, 6500);
+        let record = crate::db::query_session_file_rollup(&db,
+            paths[0].to_string_lossy().as_ref(), modified_at_ms(&fs::metadata(paths[0].with_extension("jsonl.zst")).unwrap()), compressed.len() as i64)
+            .unwrap().unwrap();
+        assert_eq!(record.quota_usage.unwrap().session.five_hour[0].observed_delta_percent, 3.0);
+        let detail = crate::session_replay::fetch_session_detail(&db, paths[0].to_string_lossy().as_ref()).unwrap();
+        assert_eq!(detail.raw_jsonl, raw);
+        assert_eq!(detail.thread_name.as_deref(), Some("Archived request"));
+        assert!(detail.agents.iter().any(|agent| agent.session_id == "01977e3d-d9f6-72b7-93cf-f3f2f83c382c"));
+        let cached = scan_codex_usage(&mut db, &pricing, Some(codex_home.clone()), Some("UTC".into())).unwrap();
+        assert_eq!(cached.metrics.files_reused, 5);
+        assert_eq!(cached.metrics.files_parsed, 0);
+        // A resumed plain file must win over its stale compressed representation.
+        fs::write(&paths[0], raw.replace("1300", "2300").replace("1000", "2000")).unwrap();
+        let coexist = scan_codex_usage(&mut db, &pricing, Some(codex_home.clone()), Some("UTC".into())).unwrap();
+        assert_eq!(coexist.metrics.files_scanned, 5);
+        assert_eq!(crate::db::query_all_daily_rows(&db).unwrap()[0].total_tokens, 7500);
+        for path in &paths {
+            fs::write(path, &raw).unwrap();
+            fs::remove_file(path.with_extension("jsonl.zst")).unwrap();
+        }
+        scan_codex_usage(&mut db, &pricing, Some(codex_home), Some("UTC".into())).unwrap();
+        assert_eq!(crate::db::query_all_daily_rows(&db).unwrap()[0].total_tokens, 6500);
+        for original in &original_assignments {
+            assert!(assignments(&db).contains(original));
+        }
+        drop(db);
+        fs::remove_dir_all(temp_dir).unwrap();
+    }
+
+    #[test]
+    fn corrupt_compressed_session_does_not_delete_existing_statistics() {
+        let temp_dir = tempfile_dir();
+        let codex_home = temp_dir.join(".codex");
+        let sessions = codex_home.join("sessions");
+        fs::create_dir_all(&sessions).unwrap();
+        let path = sessions.join("session.jsonl");
+        fs::write(&path, token_event("2026-07-01T10:00:00Z", "gpt-5", 1000, 200, 300, 1300, 1000, 200, 300, 1300)).unwrap();
+        let mut db = crate::db::open_database(&temp_dir.join("usage.sqlite")).unwrap();
+        let pricing = PricingSource::embedded();
+        scan_codex_usage(&mut db, &pricing, Some(codex_home.clone()), Some("UTC".into())).unwrap();
+        fs::write(path.with_extension("jsonl.zst"), b"invalid zstd data").unwrap();
+        fs::remove_file(&path).unwrap();
+        assert!(scan_codex_usage(&mut db, &pricing, Some(codex_home), Some("UTC".into())).is_err());
+        assert_eq!(crate::db::query_all_daily_rows(&db).unwrap()[0].total_tokens, 1300);
+        assert!(crate::db::query_session_rollup_record(&db, path.to_string_lossy().as_ref()).unwrap().is_some());
+        drop(db);
+        fs::remove_dir_all(temp_dir).unwrap();
+    }
 
     #[test]
     fn fast_costs_survive_mode_switches_cache_migration_and_account_aggregation() {

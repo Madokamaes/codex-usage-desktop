@@ -1,6 +1,6 @@
 [package]
 name = "codex-usage-desktop"
-version = "3.8.6"
+version = "3.8.7"
 description = "Codex Usage Desktop fork with per-account session quota tracking and automatic updates."
 authors = ["vincent"]
 license = "MIT"
@@ -37,6 +37,7 @@ tauri-plugin-updater = "2"
 tauri-plugin-wdio = { version = "1", optional = true }
 tauri-plugin-wdio-webdriver = { version = "1", optional = true }
 walkdir = "2"
+zstd = "0.13"
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-autostart = "2.5.1"

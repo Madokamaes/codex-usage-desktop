@@ -64,7 +64,8 @@ pub fn resolve_thread_name(
 }
 
 fn rollout_thread_id(path: &Path) -> Option<&str> {
-    let stem = path.file_stem()?.to_str()?;
+    let name = path.file_name()?.to_str()?;
+    let stem = name.strip_suffix(".zst").unwrap_or(name).strip_suffix(".jsonl")?;
     let id = stem.get(stem.len().checked_sub(THREAD_ID_LENGTH)?..)?;
     let bytes = id.as_bytes();
     let valid = bytes.iter().enumerate().all(|(index, byte)| match index {
@@ -115,6 +116,7 @@ mod tests {
             Some("Session title")
         );
         assert_eq!(thread_name_for_path("/tmp/session.jsonl", &names), None);
+        assert_eq!(thread_name_for_path(&format!("{path}.zst"), &names).as_deref(), Some("Session title"));
     }
 
     #[test]

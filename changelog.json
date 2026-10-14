@@ -1,4 +1,10 @@
 {
+  "3.8.7": {
+    "releasedAt": "2026-10-14T11:41:55.912Z",
+    "zh": "- 解决了旧会话压缩后历史用量消失的问题，恢复分账号统计。\n- 支持读取 .jsonl.zst 会话及详情，沿用原有账号归属；明文和压缩副本同时存在时只统计一次。\n- 首次发现且没有账号记录的压缩会话保留为未知账号。",
+    "en": "- Restore historical usage and per-account statistics after Codex compresses older sessions.\n- Read .jsonl.zst sessions and details while preserving account attribution; count plain and compressed copies only once.\n- Keep newly discovered compressed sessions without recorded attribution under the unknown account.",
+    "ja": "- 古いセッションの圧縮後に消えていた過去の使用量とアカウント別の統計を復元。\n- .jsonl.zst とセッション詳細の読み取りに対応し、元のアカウント情報を維持。非圧縮と圧縮の両方が存在しても二重集計しません。\n- アカウント情報のない圧縮セッションは不明なアカウントとして保持。"
+  },
   "3.8.6": {
     "releasedAt": "2026-10-01T23:52:52.600Z",
     "zh": "- 解决了自动更新发现延迟的问题：检查间隔和结果缓存有效期缩短为 5 分钟。\n- 修正首次检查后的计时，持续运行时自动检查、下载、安装并重启；失败后保留 1 小时重试冷却。\n- 仅缓存最近一次检查结果和时间，不累计保存响应。",

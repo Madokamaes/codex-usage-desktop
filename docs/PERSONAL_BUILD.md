@@ -61,6 +61,29 @@ long-context premiums, Batch/Flex tiers, and regional premiums remain unsupporte
 The session parser version invalidates existing rollups once after upgrade;
 account assignments are retained and historical logs are reparsed automatically.
 
+Version 3.8.7 reads Codex's `.jsonl.zst` archives directly. Both storage formats use
+the original `.jsonl` path as the cache and account-assignment key, so compression
+and later resumption retain attribution. A plain file takes precedence when both
+representations exist. Existing unknown assignments remain unknown, and newly
+discovered archives without an assignment are not attributed to the current login.
+Session details and agent metadata use the same reader, including when Codex changes
+the storage format between scanning and opening a session.
+
+The Windows native regression uses an isolated fixture and the e2e application
+identifier. From the repository root in PowerShell, set
+`CODEX_COMPRESSED_SESSION_FIXTURE` and `CODEX_HOME` to the absolute
+`src-tauri/target/compressed-session-fixture` directory, then run
+`pnpm exec wdio run ./wdio.conf.ts --spec ./e2e/compressed-sessions.spec.ts`.
+It checks historical account filtering, session details, monthly rendering,
+duplicate representations, and cache reuse. The fixture test skips unless both
+environment variables match this exact target directory.
+
+Verified locally on 2026-10-14 for 3.8.7: 154 Rust tests, 195 Vitest tests,
+seven release-script tests, TypeScript checks, and three native WDIO checks passed.
+Windows NSIS packaging and local installation succeeded. Recovery against a
+database backup restored all compressed-session rollups and preserved every
+pre-existing account assignment.
+
 Every release must provide `releasedAt` and a concise first changelog line in each
 supported language. The dashboard displays that main fix, version, and timestamp
 in UTC+8 prominently, including while usage data is loading. Native e2e builds

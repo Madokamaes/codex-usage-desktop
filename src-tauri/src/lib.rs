@@ -11,6 +11,7 @@ mod exporter;
 mod overview;
 mod pricing;
 mod scanner;
+mod session_file;
 mod session_index;
 mod session_replay;
 mod types;
