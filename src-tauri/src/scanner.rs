@@ -11,6 +11,7 @@ use crate::{
     },
     pricing::{calculate_cost_usd, PricingSource},
     session_file,
+    throughput::ThroughputParser,
     types::{
         DailyUsageRow, ModelUsage, ProjectUsage, ScanMetrics, ScanResponse, SessionQuotaWindowUsage,
     },
@@ -285,6 +286,7 @@ fn load_session_file_with_quota(
     let mut has_turn_context = false;
     let mut quota_snapshots = Vec::new();
     let event_start = events.len();
+    let mut throughput = ThroughputParser::default();
 
     for line in reader.lines() {
         let line = line.map_err(|error| format!("{}: {error}", path.display()))?;
@@ -298,6 +300,12 @@ fn load_session_file_with_quota(
         };
 
         let entry_type = entry.get("type").and_then(Value::as_str);
+        let payload = entry.get("payload").unwrap_or(&Value::Null);
+        throughput.ingest(
+            &entry,
+            extract_model(payload).as_deref().or(current_model.as_deref()),
+            extract_project_path(payload).as_deref().or(current_project_path.as_deref()),
+        );
         if entry_type == Some("turn_context") {
             has_turn_context = true;
         }
@@ -413,10 +421,19 @@ fn load_session_file_with_quota(
         });
     }
 
-    Ok((
-        prompt_title.unwrap_or_default(),
-        build_quota_rollup(&quota_snapshots, &events[event_start..], timezone),
-    ))
+    let quota = build_quota_rollup(&quota_snapshots, &events[event_start..], timezone);
+    // Timing observations add no usage: token_count accounts for those tokens.
+    // Store their additive statistics in the existing per-model rollups.
+    for sample in throughput.into_samples() {
+        events.push(UsageEvent {
+            timestamp: sample.timestamp,
+            model: sample.model,
+            project_path: sample.project_path,
+            usage: ModelUsage { throughput: sample.stats, ..ModelUsage::default() },
+            is_fallback_model: false,
+        });
+    }
+    Ok((prompt_title.unwrap_or_default(), quota))
 }
 
 fn backfill_session_metadata(path: &Path, timezone: &str, rollup: &mut SessionFileRollup) -> bool {
@@ -779,6 +796,7 @@ fn convert_to_delta(raw: &RawUsage) -> ModelUsage {
         },
         is_fallback: None,
         fast_usage: None,
+        throughput: Default::default(),
     }
 }
 
@@ -952,6 +970,7 @@ fn add_usage_to_row(row: &mut DailyUsageRow, usage: &ModelUsage) {
 
 fn add_usage(target: &mut ModelUsage, usage: &ModelUsage) {
     target.merge_fast_usage(usage);
+    target.throughput.merge(&usage.throughput);
     target.input_tokens += usage.input_tokens;
     target.cached_input_tokens += usage.cached_input_tokens;
     target.output_tokens += usage.output_tokens;
@@ -985,6 +1004,51 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static TEMP_DIR_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    #[test]
+    fn throughput_survives_daily_account_cache_and_compression_aggregation() {
+        let root = tempfile_dir();
+        let codex_home = root.join(".codex");
+        let sessions = codex_home.join("sessions");
+        fs::create_dir_all(&sessions).unwrap();
+        let path = sessions.join("tps.jsonl");
+        let raw = [
+            serde_json::json!({"timestamp":"2026-07-01T15:59:59Z","type":"session_meta","payload":{"id":"session-tps","cwd":"/repo/tps"}}).to_string(),
+            serde_json::json!({"timestamp":"2026-07-01T15:59:59Z","type":"event_msg","payload":{"type":"task_started"}}).to_string(),
+            token_context_with_cwd("2026-07-01T15:59:59Z", "gpt-6.1-sol", "/repo/tps"),
+            serde_json::json!({"timestamp":"2026-07-01T16:00:00Z","type":"token_usage_record","payload":{"thread_id":"session-tps","response_id":"one","usage":{"output_tokens":100,"reasoning_output_tokens":50}}}).to_string(),
+            token_event("2026-07-01T16:00:00Z", "gpt-6.1-sol", 1000, 0, 100, 1100, 1000, 0, 100, 1100),
+            serde_json::json!({"timestamp":"2026-07-01T16:00:00Z","type":"event_msg","payload":{"type":"task_complete"}}).to_string(),
+            serde_json::json!({"timestamp":"2026-07-02T16:00:00Z","type":"event_msg","payload":{"type":"task_started"}}).to_string(),
+            token_context_with_cwd("2026-07-02T16:00:00Z", "gpt-6-astra", "/repo/tps"),
+            serde_json::json!({"timestamp":"2026-07-02T16:00:03Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[]}}).to_string(),
+            token_event("2026-07-02T16:00:03Z", "gpt-6-astra", 2000, 0, 1000, 3000, 1000, 0, 900, 1900),
+        ].join("\n");
+        fs::write(&path, &raw).unwrap();
+        let mut db = crate::db::open_database(&root.join("usage.sqlite")).unwrap();
+        let pricing = PricingSource::embedded();
+        let scan = |db: &mut Connection| scan_codex_usage(db, &pricing, Some(codex_home.clone()), Some("Asia/Shanghai".into())).unwrap();
+        scan(&mut db);
+        db.execute("UPDATE session_account_assignments SET account_id = 'account-tps' WHERE path = ?", [path.to_string_lossy().as_ref()]).unwrap();
+        let overview = crate::overview::get_overview_for_account(&db, "custom:2026-07-01_2026-07-03", Some("Asia/Shanghai".into()), &pricing, Some("account-tps")).unwrap();
+        assert_eq!(overview.totals.output_tokens, 1000);
+        assert_eq!(overview.totals.throughput.samples, 2);
+        assert_eq!(overview.totals.throughput.tokens_per_second(), Some(250.0));
+        assert_eq!(overview.daily[0].throughput.tokens_per_second(), None);
+        assert_eq!(overview.daily[1].throughput.tokens_per_second(), Some(100.0));
+        assert_eq!(overview.daily[2].throughput.tokens_per_second(), Some(300.0));
+        assert_eq!(overview.models.iter().find(|model| model.model == "gpt-6-astra").unwrap().throughput.output_tokens, 900);
+        assert_eq!(scan(&mut db).metrics.files_reused, 1);
+        db.execute("UPDATE session_file_rollups SET quota_parser_version = 4", []).unwrap();
+        assert_eq!(scan(&mut db).metrics.files_parsed, 1);
+        fs::write(path.with_extension("jsonl.zst"), zstd::stream::encode_all(raw.as_bytes(), 0).unwrap()).unwrap();
+        fs::remove_file(&path).unwrap();
+        scan(&mut db);
+        let recovered = crate::overview::get_overview_for_account(&db, "custom:2026-07-02_2026-07-03", Some("Asia/Shanghai".into()), &pricing, Some("account-tps")).unwrap();
+        assert_eq!(recovered.totals.throughput, overview.totals.throughput);
+        let other = crate::overview::get_overview_for_account(&db, "custom:2026-07-02_2026-07-03", Some("Asia/Shanghai".into()), &pricing, Some("other-account")).unwrap();
+        assert_eq!(other.totals.throughput.tokens_per_second(), None);
+    }
 
     #[test]
     fn compressed_sessions_restore_usage_and_accounts_without_duplicates() {

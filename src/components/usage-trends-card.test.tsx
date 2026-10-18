@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { UsageTrendsCard, UsageTrendTooltip } from "./usage-trends-card";
@@ -23,6 +23,26 @@ beforeAll(() => {
 });
 
 describe("UsageTrendTooltip", () => {
+  it("renders a numeric TPS scale after switching from token counts", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<UsageTrendsCard daily={[
+      { date: "2026-09-30", inputTokens: 1000, cachedInputTokens: 0, outputTokens: 700, totalTokens: 1700, costUSD: 0.01, throughput: { outputTokens: 700, elapsedMs: 4000, samples: 2 } },
+      { date: "2026-10-01", inputTokens: 1000, cachedInputTokens: 0, outputTokens: 200, totalTokens: 1200, costUSD: 0.01, throughput: { outputTokens: 200, elapsedMs: 4000, samples: 1 } },
+    ]} metrics={[]} cacheHitRate={0} />);
+    await user.click(screen.getByRole("tab", { name: "Estimated TPS" }));
+    await waitFor(() => expect(Array.from(container.querySelectorAll(".recharts-cartesian-axis-tick-value"))
+      .some((tick) => Number(tick.textContent) > 0)).toBe(true));
+  });
+  it("switches to daily TPS and keeps missing timing separate from zero speed", async () => {
+    const user = userEvent.setup();
+    render(<UsageTrendsCard daily={[]} metrics={[]} cacheHitRate={0} />);
+    await user.click(screen.getByRole("tab", { name: "Estimated TPS" }));
+    expect(screen.getByRole("tab", { name: "Estimated TPS" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("No timing data")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Input" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Usage & cost" }));
+    expect(screen.getByRole("button", { name: "Input" })).toBeInTheDocument();
+  });
   it("uses an opaque surface so dashboard content does not show through", () => {
     const { container } = render(
       <UsageTrendTooltip

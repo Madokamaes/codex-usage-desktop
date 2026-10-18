@@ -1,4 +1,13 @@
 {
+  "throughput": {
+    "label": "推定 TPS",
+    "explanation": "推論を含む出力トークン数を計測したリクエスト時間で割った平均速度です。最初のトークン待ちを含み、ツール実行と待機時間は除外します。",
+    "coverage": "{{count}} 回 · 出力の {{coverage}} を計測",
+    "no_data": "計測データなし",
+    "chart_view": "推移の表示",
+    "usage_view": "使用量とコスト",
+    "chart_note": "日別 TPS は計測した総出力を総時間で割って算出します。計測データのない日は空欄です。"
+  },
   "common": {
     "dashboard": "ダッシュボード",
     "model": "モデル",
@@ -240,6 +249,7 @@
     "total_bar_label": "合計{{total}}トークン。範囲の最大値に対して{{percent}}。",
     "cost_bar_label": "コスト{{cost}}。範囲の最大値に対して{{percent}}。",
     "sort": {
+      "tps": "推定 TPS",
       "label": "並べ替え",
       "date": "日付",
       "totalTokens": "総トークン数",
@@ -494,8 +504,10 @@
     "365d": "過去 365 日"
   },
   "range_switcher": {
+    "start_date": "開始日",
+    "end_date": "終了日",
     "aria_select_range": "時間範囲を選択してください",
-    "custom_range": "カスタム範囲を選択...",
+    "custom_range": "カスタム",
     "modal_title": "カスタム範囲の選択",
     "modal_close_aria": "カスタム範囲モーダルを閉じる",
     "selected_range": "選択済み: {{start}} ～ {{end}}",

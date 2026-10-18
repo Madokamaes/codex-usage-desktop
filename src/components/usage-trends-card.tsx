@@ -9,6 +9,8 @@ import { formatTrendDateLabel, getYAxisWidth } from "@/lib/usage-dashboard";
 import type { MetricCardData, MetricCardKind } from "@/lib/usage-dashboard";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
+import { tokensPerSecond } from "@/lib/throughput";
+import { ThroughputMetric } from "@/components/throughput-metric";
 
 type UsageTrendsCardProps = {
   daily: OverviewResponse["daily"];
@@ -21,6 +23,7 @@ type UsageTrendsCardProps = {
 };
 
 const summaryStyles: Record<MetricCardKind, { accent: string; dot: string }> = {
+  throughput: { accent: "group-hover:border-cyan-500/30", dot: "bg-cyan-500" },
   tokens: { accent: "group-hover:border-blue-500/30", dot: "bg-blue-500" },
   average: { accent: "group-hover:border-violet-500/30", dot: "bg-violet-500" },
   cache: { accent: "group-hover:border-success/30", dot: "bg-success" },
@@ -98,6 +101,8 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
   const { t } = useTranslation();
   const gradientId = useId().replace(/:/g, "");
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [chartView, setChartView] = useState<"usage" | "tps">("usage");
+  const showTps = !compact && chartView === "tps";
   const [hiddenSeries, setHiddenSeries] = useState<Set<ChartSeriesKey>>(() => new Set());
   const trendData = daily.map((day) => ({
     date: day.date,
@@ -107,6 +112,8 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
     outputTokens: day.outputTokens,
     totalTokens: day.totalTokens,
     costUSD: day.costUSD,
+    tokensPerSecond: tokensPerSecond(day.throughput),
+    throughput: day.throughput,
   }));
 
   const maxDailyTokens = Math.max(...daily.map((day) => day.totalTokens), 1);
@@ -143,6 +150,7 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
   const card = (
     <Card
       data-testid="usage-trends-card"
+      data-chart-view={showTps ? "tps" : "usage"}
       className={cn(
         "rounded-lg h-full flex flex-col",
         className,
@@ -151,10 +159,13 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
     >
       {compact ? <div className="flex items-center gap-3 px-1 text-[10px] text-muted-foreground"><span className="sr-only">{title}</span><span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-success/80" />{t("trends.total_tokens")}</span><span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-primary" />{t("common.cost")}</span></div> : <CardHeader className="flex shrink-0 flex-row items-center justify-end border-b border-border/80 p-2 sm:px-3 sm:py-1.5">
         {title ? <span className="mr-auto text-xs font-semibold text-foreground">{title}</span> : null}
+        <div role="tablist" aria-label={t("throughput.chart_view")} className="mr-3 flex shrink-0 rounded-md border border-border p-0.5 text-[10px]">
+          {(["usage", "tps"] as const).map((view) => <button key={view} type="button" role="tab" aria-selected={chartView === view} data-testid={`trend-view-${view}`} className={cn("rounded px-2 py-1", chartView === view ? "bg-muted font-semibold text-foreground" : "text-muted-foreground")} onClick={() => setChartView(view)}>{t(view === "tps" ? "throughput.label" : "throughput.usage_view")}</button>)}
+        </div>
         <span className="sr-only">{t("trends.total_token_trend", { defaultValue: "Total Token Trend" })}</span>
         <span className="sr-only">{t("trends.cost_trend", { defaultValue: "Cost Trend" })}</span>
         <div className="flex flex-1 flex-wrap items-center justify-end gap-x-3 gap-y-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-          {chartLegend.map((item) => (
+          {!showTps && chartLegend.map((item) => (
             <button
               key={item.dataKey}
               type="button"
@@ -190,7 +201,7 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
           className={cn("min-w-0", typeof chartHeight === "string" && "flex-1 min-h-[145px]")}
         >
           <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-            <ComposedChart data={trendData} barGap={4} barCategoryGap={compact ? "10%" : "32%"} margin={compact ? { top: 8, right: 4, left: 4, bottom: 0 } : { top: 18, right: 10, left: 4, bottom: 6 }}>
+            <ComposedChart key={showTps ? "tps" : "usage"} data={trendData} barGap={4} barCategoryGap={compact ? "10%" : "32%"} margin={compact ? { top: 8, right: 4, left: 4, bottom: 0 } : { top: 18, right: 10, left: 4, bottom: 6 }}>
               <defs>
                 <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="rgb(var(--primary))" stopOpacity={0.1} />
@@ -210,15 +221,15 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
               <YAxis
                 yAxisId="tokens"
                 hide={compact}
-                width={tokenAxisWidth}
+                width={showTps ? 64 : tokenAxisWidth}
                 tickLine={false}
                 axisLine={false}
                 tick={{ fill: "rgb(var(--muted-foreground) / 0.7)", fontSize: 11 }}
-                tickFormatter={(value) => formatCompactNumber(Number(value))}
+                tickFormatter={(value) => showTps ? Number(value).toFixed(1) : formatCompactNumber(Number(value))}
               />
               <YAxis
                 yAxisId="cost"
-                hide={compact}
+                hide={compact || showTps}
                 orientation="right"
                 width={costAxisWidth}
                 tickLine={false}
@@ -227,7 +238,7 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
                 tickFormatter={(value) => formatCurrencyShort(Number(value))}
               />
               <Tooltip
-                content={<UsageTrendTooltip t={t} compact={compact} />}
+                content={showTps ? <ThroughputTrendTooltip /> : <UsageTrendTooltip t={t} compact={compact} />}
                 cursor={{ stroke: "rgb(var(--primary) / 0.22)", strokeDasharray: "4 4", strokeWidth: 1 }}
                 wrapperStyle={{ zIndex: 10 }}
               />
@@ -239,7 +250,7 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
                 fill={`url(#${gradientId})`}
                 stroke="none"
                 activeDot={false}
-                hide={hiddenSeries.has("costUSD")}
+                hide={showTps || hiddenSeries.has("costUSD")}
                 isAnimationActive={false}
               /> : null}
 
@@ -258,7 +269,7 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
                 stackId="tokens"
                 fill="rgb(37 99 235 / 0.72)"
                 maxBarSize={24}
-                hide={hiddenSeries.has("inputTokens")}
+                hide={showTps || hiddenSeries.has("inputTokens")}
                 isAnimationActive={false}
               /> : null}
               {!compact ? <Bar
@@ -268,7 +279,7 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
                 stackId="tokens"
                 fill="rgb(var(--success) / 0.78)"
                 maxBarSize={24}
-                hide={hiddenSeries.has("cachedInputTokens")}
+                hide={showTps || hiddenSeries.has("cachedInputTokens")}
                 isAnimationActive={false}
               /> : null}
               {!compact ? <Bar
@@ -279,7 +290,7 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
                 fill="rgb(124 58 237 / 0.72)"
                 maxBarSize={24}
                 radius={[5, 5, 0, 0]}
-                hide={hiddenSeries.has("outputTokens")}
+                hide={showTps || hiddenSeries.has("outputTokens")}
                 isAnimationActive={false}
               /> : null}
 
@@ -292,14 +303,16 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
                 strokeWidth={compact ? 2.5 : 2.75}
                 dot={compact ? false : { r: 2.8, strokeWidth: 1.5, fill: "rgb(var(--surface))" }}
                 activeDot={compact ? { r: 3 } : { r: 5.5, strokeWidth: 2.25, fill: "rgb(var(--surface))" }}
-                hide={hiddenSeries.has("costUSD")}
+                hide={showTps || hiddenSeries.has("costUSD")}
                 isAnimationActive={false}
               />
+              <Line yAxisId="tokens" type="linear" dataKey="tokensPerSecond" name={t("throughput.label")} hide={!showTps} stroke="#06b6d4" strokeWidth={2.75} dot={{ r: 3 }} activeDot={{ r: 5 }} connectNulls={false} isAnimationActive={false} />
             </ComposedChart>
           </ResponsiveContainer>
         </div>
 
-        {metrics.length > 0 ? <div className="grid overflow-hidden rounded-lg border border-border/70 bg-surface/70 sm:grid-cols-4">
+        {showTps ? <p className="text-[10px] leading-relaxed text-muted-foreground" title={t("throughput.explanation")}>{daily.some((day) => tokensPerSecond(day.throughput) !== null) ? t("throughput.chart_note") : t("throughput.no_data")}</p> : null}
+        {metrics.length > 0 ? <div className={cn("grid overflow-hidden rounded-lg border border-border/70 bg-surface/70", metrics.length > 4 ? "sm:grid-cols-5" : "sm:grid-cols-4")}>
           {metrics.map((metric) => (
             <SummaryCell key={metric.label} metric={metric} cacheHitRate={cacheHitRate} />
           ))}
@@ -331,9 +344,10 @@ function SummaryCell({
   cacheHitRate: number;
 }) {
   const style = summaryStyles[metric.kind];
+  const { t } = useTranslation();
 
   return (
-    <div className={cn(
+    <div data-metric-kind={metric.kind} title={metric.kind === "throughput" ? t("throughput.explanation") : metric.detail} className={cn(
       "group relative border-b border-border/70 p-2 sm:p-2.5 transition-all duration-300 last:border-b-0 hover:bg-muted/10 sm:border-b-0 sm:border-r sm:last:border-r-0",
       style.accent,
     )}>
@@ -348,6 +362,7 @@ function SummaryCell({
           <div className="pt-0.5">
             <p className="text-base sm:text-lg font-extrabold tracking-tight text-foreground leading-none whitespace-nowrap" title={metric.value}>
               {metric.value}
+              {metric.kind === "throughput" ? <span className="ml-1 text-[10px] font-medium text-muted-foreground">t/s</span> : null}
             </p>
             <p className="mt-0.5 text-[10px] leading-tight text-muted-foreground">{metric.detail}</p>
           </div>
@@ -356,6 +371,17 @@ function SummaryCell({
       </div>
     </div>
   );
+}
+
+function ThroughputTrendTooltip({ active, payload }: any) {
+  const { t } = useTranslation();
+  const day = payload?.[0]?.payload;
+  if (!active || !day) return null;
+  return <div className="max-w-72 rounded-lg border border-border bg-surface p-3 shadow-xl">
+    <p className="mb-2 text-xs font-semibold">{day.date} · {t("throughput.label")}</p>
+    <ThroughputMetric stats={day.throughput} outputTokens={day.outputTokens} />
+    <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">{t("throughput.explanation")}</p>
+  </div>;
 }
 
 function CacheRing({ value }: { value: number }) {

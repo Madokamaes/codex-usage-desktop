@@ -7,6 +7,33 @@ Account filters apply to daily, monthly, model, project, and session usage. Attr
 records the account that opened newly observed sessions; earlier sessions without recorded
 identity remain unknown. Live limit cards still describe the currently authenticated account.
 
+## Daily TPS and custom dates (3.8.8)
+
+The overview can switch between usage/cost and daily estimated TPS. Its average
+uses sampled output tokens divided by the sum of their request durations, including
+reasoning and first-token waiting. Tool execution and idle time between turns are
+excluded. Daily details support TPS sorting; model rows show their own averages.
+The UI shows the number of measured calls and their output-token coverage. Missing
+timing produces `--` and chart gaps, rather than a zero speed.
+
+The scanner prefers response-ID-deduplicated `token_usage_record` entries and skips
+their mirrored `token_count` events. Older logs use generation-end timestamps and
+the preceding task start or last tool result when available. Untimed, zero-duration,
+and incomplete windows are excluded. Timing samples are stored with daily model
+rollups; upgrading invalidates the parser cache once and preserves account assignments.
+Plain and compressed sessions share the same parser and cache key.
+
+Existing date presets remain available. The Custom option opens independent start
+and end calendars with month/year selectors and date inputs, validates the endpoints,
+and supports a single day or ranges across months and years. The applied range is
+shared by overview, daily, model, project, and export queries. Exports include daily
+TPS and sample counts.
+
+Native regression: set `CODEX_HOME` and `CODEX_TPS_FIXTURE` to the absolute
+`src-tauri/target/tps-session-fixture` directory, then run
+`node node_modules/@wdio/cli/bin/wdio.js run ./wdio.tps.conf.ts`.
+This uses the isolated e2e application identifier and compressed fixture logs.
+
 ## Automatic updates (3.8.4+)
 
 This fork checks its own public GitHub Releases manifest in the background, then downloads,

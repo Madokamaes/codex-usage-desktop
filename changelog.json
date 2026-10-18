@@ -1,4 +1,10 @@
 {
+  "3.8.8": {
+    "releasedAt": "2026-10-18T04:25:40.797Z",
+    "zh": "- 新增每日 TPS 与区间平均速度，保留快捷日期并完善自定义起止日期选择。\n- 总览支持切换每日 TPS 趋势，按日明细支持 TPS 排序，模型页显示各模型的估算速度。\n- 排除工具执行与会话空闲时间，避免重复统计响应记录；显示有效样本和覆盖率，导出包含每日 TPS。\n- 自定义日期支持独立日历、年月跳转、直接输入、单日范围和日期校验；升级后自动重算历史日志。",
+    "en": "- Add daily TPS and period averages, with custom calendar endpoints alongside existing date presets.\n- Switch the overview to daily TPS trends, sort daily rows by TPS, and compare estimated speed by model.\n- Exclude tool execution and idle time, deduplicate response usage, show sample coverage, and include daily TPS in exports.\n- Select calendar endpoints independently, jump between months and years, enter dates directly, and validate single-day or longer ranges; rescan historical logs after upgrading.",
+    "ja": "- 日別 TPS と期間平均速度を追加し、既存の期間プリセットを残して開始日・終了日をカレンダーで指定可能に。\n- 日別 TPS の推移表示、日別明細の TPS 並べ替え、モデル別の推定速度を追加。\n- ツール実行と待機時間を除外し、応答の重複集計を防止。計測サンプル数とカバー率を表示し、日別 TPS をエクスポート。\n- 開始日と終了日を個別に選択し、年月移動、直接入力、同日範囲と日付検証に対応。更新後に過去ログを再解析。"
+  },
   "3.8.7": {
     "releasedAt": "2026-10-14T11:41:55.912Z",
     "zh": "- 解决了旧会话压缩后历史用量消失的问题，恢复分账号统计。\n- 支持读取 .jsonl.zst 会话及详情，沿用原有账号归属；明文和压缩副本同时存在时只统计一次。\n- 首次发现且没有账号记录的压缩会话保留为未知账号。",

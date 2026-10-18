@@ -3,7 +3,7 @@ use chrono::Utc;
 use rust_xlsxwriter::{Format, Workbook, Worksheet};
 use std::{fs, path::Path};
 
-const SUMMARY_ROWS: [(&str, &str); 9] = [
+const SUMMARY_ROWS: [(&str, &str); 11] = [
     ("Range", "range"),
     ("Date Range", "date_range"),
     ("Timezone", "timezone"),
@@ -13,6 +13,8 @@ const SUMMARY_ROWS: [(&str, &str); 9] = [
     ("Output Tokens", "output_tokens"),
     ("Total Cost USD", "cost_usd"),
     ("Updated At", "updated_at"),
+    ("Estimated TPS (tokens/s)", "tps"),
+    ("TPS Samples", "tps_samples"),
 ];
 
 pub fn export_overview(
@@ -95,6 +97,8 @@ fn write_summary_sheet(
             "updated_at" => {
                 worksheet.write_string(row, 1, overview.updated_at.as_deref().unwrap_or(""))
             }
+            "tps" => worksheet.write_string(row, 1, format_tps(&overview.totals.throughput)),
+            "tps_samples" => worksheet.write_number(row, 1, overview.totals.throughput.samples as f64),
             _ => unreachable!("unknown summary row"),
         }
         .map_err(|error| error.to_string())?;
@@ -122,6 +126,8 @@ fn write_daily_sheet(
             "Cached Input Tokens",
             "Output Tokens",
             "Cost USD",
+            "Estimated TPS (tokens/s)",
+            "TPS Samples",
         ],
         header,
     )?;
@@ -146,6 +152,10 @@ fn write_daily_sheet(
         worksheet
             .write_with_format(row, 5, day.cost_usd, money)
             .map_err(|error| error.to_string())?;
+        if let Some(tps) = day.throughput.tokens_per_second() {
+            worksheet.write_number(row, 6, tps).map_err(|error| error.to_string())?;
+        }
+        worksheet.write_number(row, 7, day.throughput.samples as f64).map_err(|error| error.to_string())?;
     }
 
     Ok(())
@@ -273,6 +283,10 @@ fn write_headers(
     Ok(())
 }
 
+fn format_tps(stats: &crate::types::ThroughputStats) -> String {
+    stats.tokens_per_second().map(|value| format!("{value:.2}")).unwrap_or_else(|| "--".to_string())
+}
+
 fn render_markdown(overview: &OverviewResponse) -> String {
     let mut output = String::new();
     output.push_str("# Codex Usage Export\n\n");
@@ -320,22 +334,26 @@ fn render_markdown(overview: &OverviewResponse) -> String {
         overview.totals.cache_hit_rate * 100.0
     ));
     output.push_str(&format!(
-        "| Cost / 1M Tokens | {:.6} |\n\n",
+        "| Cost / 1M Tokens | {:.6} |\n",
         overview.totals.cost_per_million_tokens
     ));
 
+    output.push_str(&format!("| Estimated TPS (tokens/s) | {} |\n| TPS Samples | {} |\n\n", format_tps(&overview.totals.throughput), overview.totals.throughput.samples));
+    output.push_str("TPS includes reasoning and first-token waiting, and excludes tool execution and idle time. Missing timing data is shown as --.\n\n");
     output.push_str("## Daily Usage\n\n");
-    output.push_str("| Date | Total Tokens | Input | Cached Input | Output | Cost USD |\n");
-    output.push_str("| --- | ---: | ---: | ---: | ---: | ---: |\n");
+    output.push_str("| Date | Total Tokens | Input | Cached Input | Output | Cost USD | Estimated TPS | TPS Samples |\n");
+    output.push_str("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n");
     for day in &overview.daily {
         output.push_str(&format!(
-            "| {} | {} | {} | {} | {} | {:.6} |\n",
+            "| {} | {} | {} | {} | {} | {:.6} | {} | {} |\n",
             day.date,
             day.total_tokens,
             day.input_tokens,
             day.cached_input_tokens,
             day.output_tokens,
-            day.cost_usd
+            day.cost_usd,
+            format_tps(&day.throughput),
+            day.throughput.samples,
         ));
     }
 
@@ -392,6 +410,7 @@ mod tests {
             end_date: "2026-04-30".to_string(),
             updated_at: Some("2026-04-30T00:00:00Z".to_string()),
             daily: vec![OverviewDailyRow {
+                throughput: Default::default(),
                 date: "2026-04-30".to_string(),
                 input_tokens: 1200,
                 cached_input_tokens: 200,
@@ -402,6 +421,7 @@ mod tests {
                 weekly_percent: None,
             }],
             totals: OverviewTotals {
+                throughput: Default::default(),
                 input_tokens: 1200,
                 cached_input_tokens: 200,
                 output_tokens: 400,
@@ -413,6 +433,7 @@ mod tests {
                 cost_per_million_tokens: 3.296875,
             },
             models: vec![OverviewModelRow {
+                throughput: Default::default(),
                 model: "gpt-5".to_string(),
                 input_tokens: 1200,
                 cached_input_tokens: 200,
@@ -458,6 +479,20 @@ mod tests {
         assert!(markdown.contains("Codex Usage Desktop"));
         assert!(markdown.contains("2026-04-30"));
         assert!(markdown.contains("gpt-5"));
+    }
+
+    #[test]
+    fn exports_weighted_tps_and_preserves_unknown_timing() {
+        let mut overview = sample_overview();
+        assert!(render_markdown(&overview).contains("| Estimated TPS (tokens/s) | -- |"));
+        overview.totals.throughput = crate::types::ThroughputStats {
+            output_tokens: 1000, elapsed_ms: 4000, samples: 2,
+        };
+        overview.daily[0].throughput = overview.totals.throughput.clone();
+        let markdown = render_markdown(&overview);
+        assert!(markdown.contains("| Estimated TPS (tokens/s) | 250.00 |"));
+        assert!(markdown.contains("| TPS Samples | 2 |"));
+        assert!(markdown.contains("| 250.00 | 2 |"));
     }
 
     #[test]

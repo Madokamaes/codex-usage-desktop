@@ -14,16 +14,16 @@ it("shows the current version's dated main fix in Chinese", async () => {
   render(<CurrentReleaseNotice />);
   const notice = screen.getByRole("region", { name: "最近更新" });
   expect(notice).toHaveTextContent(`v${tauriConfig.version}`);
-  expect(notice).toHaveTextContent("旧会话压缩后历史用量消失");
-  expect(notice).toHaveTextContent("分账号统计");
+  expect(notice).toHaveTextContent("每日 TPS");
+  expect(notice).toHaveTextContent("自定义起止日期");
   expect(notice).toHaveTextContent("UTC+8");
-  expect(notice.querySelector("time")).toHaveAttribute("datetime", changelog["3.8.7"].releasedAt);
+  expect(notice.querySelector("time")).toHaveAttribute("datetime", changelog["3.8.8"].releasedAt);
 });
 
 it("selects a localized summary instead of exposing release JSON", async () => {
   await i18n.changeLanguage("en");
   render(<CurrentReleaseNotice />);
   const notice = screen.getByRole("region", { name: "Recent update" });
-  expect(notice).toHaveTextContent("Restore historical usage and per-account statistics");
+  expect(notice).toHaveTextContent("Add daily TPS and period averages");
   expect(notice).not.toHaveTextContent("releasedAt");
 });

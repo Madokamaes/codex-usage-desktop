@@ -33,7 +33,7 @@ function activeDates() {
 
 async function selectSort(label: string) {
   const user = userEvent.setup();
-  const labels = ["Date", "Total tokens", "Input", "Cached tokens", "Output", "Cost"];
+  const labels = ["Date", "Total tokens", "Input", "Cached tokens", "Output", "Cost", "Estimated TPS"];
   screen.getByRole("combobox", { name: "Sort by" }).focus();
   await user.keyboard(`[Enter][Home]${"[ArrowDown]".repeat(labels.indexOf(label))}[Enter]`);
 }
@@ -44,6 +44,19 @@ beforeAll(async () => {
 });
 
 describe("DailyUsageTable", () => {
+  it("shows daily TPS and sorts missing timing after measured days in either direction", async () => {
+    render(<DailyUsageTable range="30d" daily={[
+      day("2026-04-03"),
+      day("2026-04-02", { throughput: { outputTokens: 20, elapsedMs: 1000, samples: 1 } }),
+      day("2026-04-01", { throughput: { outputTokens: 20, elapsedMs: 200, samples: 1 } }),
+    ]} />);
+    expect(screen.getByText("100.00")).toBeInTheDocument();
+    expect(screen.getByText("20.00")).toBeInTheDocument();
+    await selectSort("Estimated TPS");
+    expect(activeDates()).toEqual(["2026-04-01", "2026-04-02", "2026-04-03"]);
+    await userEvent.click(screen.getByRole("button", { name: "Descending" }));
+    expect(activeDates()).toEqual(["2026-04-02", "2026-04-01", "2026-04-03"]);
+  });
   it("shows daily five-hour and weekly quota consumption when snapshots are available", () => {
     render(<DailyUsageTable range="7d" daily={[
       day("2026-04-03", { fiveHourPercent: 12.4, weeklyPercent: 0.2 }),
@@ -56,7 +69,7 @@ describe("DailyUsageTable", () => {
     expect(within(withQuota.querySelector('[data-quota="weekly"]') as HTMLElement).getByText("<1%")).toBeInTheDocument();
     const withoutQuota = document.querySelector("[data-daily-row='2026-04-02']") as HTMLElement;
     expect(withoutQuota.querySelectorAll("[data-quota]")).toHaveLength(2);
-    expect(within(withoutQuota).getAllByText("--")).toHaveLength(2);
+    expect(within(withoutQuota).getAllByText("--")).toHaveLength(3);
   });
 
   it("defaults to newest date and sorts every metric descending with newest-date tie breaking", async () => {

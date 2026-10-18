@@ -1,7 +1,8 @@
 import type { ExportFormat, OverviewResponse, RangeKey } from "@/lib/api";
 import { formatCompactNumber, formatCurrencyShort, formatNumber, formatPercent } from "@/lib/formatters";
+import { formatTps, throughputCoverage } from "@/lib/throughput";
 
-export type MetricCardKind = "tokens" | "average" | "cache" | "costPerMillion";
+export type MetricCardKind = "tokens" | "average" | "cache" | "costPerMillion" | "throughput";
 
 export type MetricCardData = {
   kind: MetricCardKind;
@@ -52,10 +53,11 @@ export function formatDuration(ms: number) {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
-export function getExportFileName(range: RangeKey, overview: OverviewResponse, format: ExportFormat) {
+export function getExportFileName(range: RangeKey, overview: Pick<OverviewResponse, "startDate" | "endDate">, format: ExportFormat) {
   const extension = format === "xlsx" ? "xlsx" : "md";
+  const rangeName = range.startsWith("custom:") ? "custom" : range;
 
-  return `codex-usage-${range}-${overview.startDate}_to_${overview.endDate}.${extension}`;
+  return `codex-usage-${rangeName}-${overview.startDate}_to_${overview.endDate}.${extension}`;
 }
 
 export function getExportDialogOptions(
@@ -95,6 +97,14 @@ export function buildMetricCards(
   const formatCostM = t ? t("metrics.costPerMillion.detail") : "Blended cost per million";
 
   return [
+    {
+      kind: "throughput",
+      label: t ? t("throughput.label") : "Estimated TPS",
+      value: formatTps(overview.totals.throughput),
+      detail: overview.totals.throughput?.samples
+        ? (t ? t("throughput.coverage", { count: overview.totals.throughput.samples, coverage: formatPercent(throughputCoverage(overview.totals.throughput, overview.totals.outputTokens)) }) : `${overview.totals.throughput.samples} calls`)
+        : (t ? t("throughput.no_data") : "No timing data"),
+    },
     {
       kind: "tokens",
       label: t ? t("metrics.tokens.label") : "Token Breakdown",

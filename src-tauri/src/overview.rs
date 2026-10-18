@@ -9,7 +9,7 @@ use crate::{
     types::{
         ModelQuotaEstimate, ModelUsage, MonthlyUsageResponse, MonthlyUsageRow, OverviewDailyRow,
         OverviewModelRow, OverviewProjectRow, OverviewResponse, OverviewTotals,
-        ProjectAnalyticsModelRow, ProjectAnalyticsResponse, ProjectUsage,
+        ProjectAnalyticsModelRow, ProjectAnalyticsResponse, ProjectUsage, ThroughputStats,
     },
 };
 use chrono::{Datelike, NaiveDate, Utc};
@@ -101,6 +101,7 @@ pub fn get_overview_for_account(
                 cost_usd: row.map(|row| row.cost_usd).unwrap_or(0.0),
                 five_hour_percent: quota.and_then(|quota| quota.0),
                 weekly_percent: quota.and_then(|quota| quota.1),
+                throughput: row.map(|row| ThroughputStats::from_models(&row.models)).unwrap_or_default(),
             }
         })
         .collect::<Vec<_>>();
@@ -117,6 +118,7 @@ pub fn get_overview_for_account(
         for (model, usage) in &row.models {
             let summary = models_by_name.entry(model.clone()).or_default();
             summary.merge_fast_usage(usage);
+            summary.throughput.merge(&usage.throughput);
             summary.input_tokens += usage.input_tokens;
             summary.cached_input_tokens += usage.cached_input_tokens;
             summary.output_tokens += usage.output_tokens;
@@ -135,6 +137,7 @@ pub fn get_overview_for_account(
             for (model, model_usage) in &usage.models {
                 let summary_model = summary.models.entry(model.clone()).or_default();
                 summary_model.merge_fast_usage(model_usage);
+                summary_model.throughput.merge(&model_usage.throughput);
                 summary_model.input_tokens += model_usage.input_tokens;
                 summary_model.cached_input_tokens += model_usage.cached_input_tokens;
                 summary_model.output_tokens += model_usage.output_tokens;
@@ -209,6 +212,10 @@ pub fn get_overview_for_account(
         })
         .collect();
 
+    let mut throughput = ThroughputStats::default();
+    for day in &daily {
+        throughput.merge(&day.throughput);
+    }
     Ok(OverviewResponse {
         range: range.to_string(),
         days,
@@ -218,6 +225,7 @@ pub fn get_overview_for_account(
         updated_at: query_latest_update_at_for_account(db, account_id)?,
         daily,
         totals: OverviewTotals {
+            throughput,
             input_tokens,
             cached_input_tokens,
             output_tokens,
@@ -279,6 +287,7 @@ pub fn get_project_analytics_for_account(
             for (model, model_usage) in &usage.models {
                 let total = summary.models.entry(model.clone()).or_default();
                 total.merge_fast_usage(model_usage);
+                total.throughput.merge(&model_usage.throughput);
                 total.input_tokens += model_usage.input_tokens;
                 total.cached_input_tokens += model_usage.cached_input_tokens;
                 total.output_tokens += model_usage.output_tokens;
@@ -368,6 +377,7 @@ fn project_daily_row(
             .unwrap_or(0.0),
         five_hour_percent: None,
         weekly_percent: None,
+        throughput: usage.map(|usage| ThroughputStats::from_models(&usage.models)).unwrap_or_default(),
     }
 }
 
@@ -401,6 +411,7 @@ fn overview_model_row(
         },
         five_hour_quota: None,
         weekly_quota: None,
+        throughput: usage.throughput,
     }
 }
 
@@ -622,6 +633,7 @@ mod tests {
             total_tokens: 1_500_000,
             is_fallback: None,
             fast_usage: None,
+            throughput: Default::default(),
         };
 
         let priced = overview_model_row("gpt-5".to_string(), usage.clone(), &source);
@@ -711,6 +723,7 @@ mod tests {
                         total_tokens: total,
                         is_fallback: None,
                         fast_usage: None,
+                        throughput: Default::default(),
                     },
                 )]),
             }

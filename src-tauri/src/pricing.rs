@@ -669,6 +669,7 @@ mod tests {
             total_tokens: 1_300,
             is_fallback: None,
             fast_usage: None,
+            throughput: Default::default(),
         };
 
         let cost = calculate_cost_usd(&usage, source.pricing_for_model("gpt-5.5"));
@@ -731,6 +732,7 @@ mod tests {
             total_tokens: 1_300_000,
             is_fallback: None,
             fast_usage: None,
+            throughput: Default::default(),
         };
         let resolved = source.resolve_pricing_for_model("gpt-6.1-sol");
 

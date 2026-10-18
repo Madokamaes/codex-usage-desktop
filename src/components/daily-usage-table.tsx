@@ -12,6 +12,8 @@ import { getRangeLabel } from "@/lib/usage-dashboard";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { type KeyboardEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ThroughputMetric } from "@/components/throughput-metric";
+import { tokensPerSecond } from "@/lib/throughput";
 
 type DailyUsageTableProps = {
   range: RangeKey;
@@ -20,14 +22,14 @@ type DailyUsageTableProps = {
 };
 
 type DailyRow = OverviewResponse["daily"][number];
-type SortField = "date" | "totalTokens" | "inputTokens" | "cachedInputTokens" | "outputTokens" | "costUSD";
+type SortField = "date" | "totalTokens" | "inputTokens" | "cachedInputTokens" | "outputTokens" | "costUSD" | "tps";
 type SortDirection = "asc" | "desc";
 
 type DisplayRow =
   | { type: "active"; day: DailyRow }
   | { type: "inactive"; startDate: string; endDate: string; days: DailyRow[] };
 
-const sortFields: SortField[] = ["date", "totalTokens", "inputTokens", "cachedInputTokens", "outputTokens", "costUSD"];
+const sortFields: SortField[] = ["date", "totalTokens", "inputTokens", "cachedInputTokens", "outputTokens", "costUSD", "tps"];
 
 function isInactiveDay(day: DailyRow) {
   return (
@@ -36,6 +38,7 @@ function isInactiveDay(day: DailyRow) {
     day.outputTokens === 0 &&
     day.totalTokens === 0 &&
     day.costUSD === 0 &&
+    !day.throughput?.samples &&
     day.fiveHourPercent == null &&
     day.weeklyPercent == null
   );
@@ -85,7 +88,10 @@ function buildDisplayRows(daily: OverviewResponse["daily"], field: SortField, di
   }
 
   const active = daily.filter((day) => !isInactiveDay(day)).sort((left, right) => {
-    const comparison = left[field] - right[field];
+    const leftValue = field === "tps" ? tokensPerSecond(left.throughput) : left[field];
+    const rightValue = field === "tps" ? tokensPerSecond(right.throughput) : right[field];
+    if (leftValue === null || rightValue === null) return leftValue === rightValue ? dateDescending(left, right) : leftValue === null ? 1 : -1;
+    const comparison = leftValue - rightValue;
     return comparison === 0 ? dateDescending(left, right) : direction === "asc" ? comparison : -comparison;
   });
   const inactive = daily.filter(isInactiveDay).sort(dateDescending);
@@ -199,6 +205,7 @@ export function DailyUsageTable({ range, daily, onRowClick }: DailyUsageTablePro
                   <th className="w-40 border-b border-border py-3 font-medium">{t("daily.cols.date")}</th>
                   <th className="border-b border-border px-4 py-3 font-medium">{t("daily.cols.tokens")}</th>
                   <th className="w-36 border-b border-border px-4 py-3 font-medium">{t("daily.cols.quota")}</th>
+                  <th className="w-40 border-b border-border px-4 py-3 font-medium" title={t("throughput.explanation")}>{t("throughput.label")}</th>
                   <th className="w-52 border-b border-border py-3 text-right font-medium">{t("daily.cols.cost")}</th>
                 </tr>
               </thead>
@@ -215,6 +222,7 @@ export function DailyUsageTable({ range, daily, onRowClick }: DailyUsageTablePro
                       <tr key={`inactive-${row.startDate}-${row.endDate}`} className="daily-usage-row align-top">
                         <td className="border-b border-border/70 py-4 font-medium text-foreground">{dateLabel}</td>
                         <td className="border-b border-border/70 px-4 py-4"><span className="inline-flex rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">{activityLabel}</span></td>
+                        <td className="border-b border-border/70 px-4 py-4 text-muted-foreground">--</td>
                         <td className="border-b border-border/70 px-4 py-4 text-muted-foreground">--</td>
                         <td className="border-b border-border/70 py-4 text-right text-muted-foreground">--</td>
                       </tr>
@@ -274,6 +282,9 @@ export function DailyUsageTable({ range, daily, onRowClick }: DailyUsageTablePro
                           <div data-quota="fiveHour"><span className="font-medium text-muted-foreground">{t("sessions.quota.five_hour")}</span> <QuotaPercent value={day.fiveHourPercent} /></div>
                           <div data-quota="weekly"><span className="font-medium text-muted-foreground">{t("sessions.quota.weekly")}</span> <QuotaPercent value={day.weeklyPercent} /></div>
                         </div>
+                      </td>
+                      <td className="border-b border-border/70 px-4 py-4 text-xs">
+                        <ThroughputMetric stats={day.throughput} outputTokens={day.outputTokens} />
                       </td>
                       <td className="border-b border-border/70 py-4 text-right tabular-nums">
                         <div className="ml-auto w-full max-w-44 space-y-2">

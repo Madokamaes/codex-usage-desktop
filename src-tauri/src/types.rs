@@ -21,6 +21,37 @@ pub struct ModelUsage {
     pub is_fallback: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fast_usage: Option<FastUsage>,
+    #[serde(default)]
+    pub throughput: ThroughputStats,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ThroughputStats {
+    pub output_tokens: i64,
+    pub elapsed_ms: i64,
+    pub samples: i64,
+}
+
+impl ThroughputStats {
+    pub fn tokens_per_second(&self) -> Option<f64> {
+        (self.samples > 0 && self.elapsed_ms > 0 && self.output_tokens > 0)
+            .then(|| self.output_tokens as f64 * 1000.0 / self.elapsed_ms as f64)
+    }
+
+    pub fn merge(&mut self, other: &Self) {
+        self.output_tokens += other.output_tokens;
+        self.elapsed_ms += other.elapsed_ms;
+        self.samples += other.samples;
+    }
+
+    pub fn from_models(models: &BTreeMap<String, ModelUsage>) -> Self {
+        let mut stats = Self::default();
+        for usage in models.values() {
+            stats.merge(&usage.throughput);
+        }
+        stats
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
@@ -91,6 +122,7 @@ pub struct OverviewDailyRow {
     pub cost_usd: f64,
     pub five_hour_percent: Option<f64>,
     pub weekly_percent: Option<f64>,
+    pub throughput: ThroughputStats,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -106,6 +138,7 @@ pub struct OverviewTotals {
     pub avg_cost_per_day: f64,
     pub cache_hit_rate: f64,
     pub cost_per_million_tokens: f64,
+    pub throughput: ThroughputStats,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -125,6 +158,7 @@ pub struct OverviewModelRow {
     pub effective_cost_per_million_tokens: Option<f64>,
     pub five_hour_quota: Option<ModelQuotaEstimate>,
     pub weekly_quota: Option<ModelQuotaEstimate>,
+    pub throughput: ThroughputStats,
 }
 
 #[derive(Debug, Clone, Serialize)]

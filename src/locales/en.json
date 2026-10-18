@@ -1,4 +1,13 @@
 {
+  "throughput": {
+    "label": "Estimated TPS",
+    "explanation": "Output tokens (including reasoning) divided by measured request time. Includes first-token waiting; excludes tool execution and idle time. This estimates average speed, not instantaneous generation speed.",
+    "coverage": "{{count}} calls · {{coverage}} output covered",
+    "no_data": "No timing data",
+    "chart_view": "Trend view",
+    "usage_view": "Usage & cost",
+    "chart_note": "Daily TPS uses total sampled output divided by total measured time. Missing timing data is shown as a gap."
+  },
   "common": {
     "dashboard": "Dashboard",
     "model": "Model",
@@ -240,6 +249,7 @@
     "total_bar_label": "{{total}} total tokens; {{percent}} of the range peak",
     "cost_bar_label": "Cost {{cost}}; {{percent}} of the range peak",
     "sort": {
+      "tps": "Estimated TPS",
       "label": "Sort by",
       "date": "Date",
       "totalTokens": "Total tokens",
@@ -451,8 +461,10 @@
     "365d": "Last 365 Days"
   },
   "range_switcher": {
+    "start_date": "Start date",
+    "end_date": "End date",
     "aria_select_range": "Select time range",
-    "custom_range": "Select Custom Range...",
+    "custom_range": "Custom",
     "modal_title": "Select Custom Range",
     "modal_close_aria": "Close custom range modal",
     "selected_range": "Selected: {{start}} to {{end}}",

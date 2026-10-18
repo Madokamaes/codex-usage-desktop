@@ -3,6 +3,12 @@ import { invoke } from "@tauri-apps/api/core";
 export type RangeKey = "1d" | "2d" | "7d" | "14d" | "30d" | "60d" | "90d" | "180d" | "365d" | string;
 export type ExportFormat = "xlsx" | "markdown";
 
+export type ThroughputStats = {
+  outputTokens: number;
+  elapsedMs: number;
+  samples: number;
+};
+
 export type UsageAccount = {
   id: string;
   label: string;
@@ -25,6 +31,7 @@ export type OverviewResponse = {
     costUSD: number;
     fiveHourPercent?: number | null;
     weeklyPercent?: number | null;
+    throughput?: ThroughputStats;
   }>;
   totals: {
     inputTokens: number;
@@ -36,6 +43,7 @@ export type OverviewResponse = {
     avgCostPerDay: number;
     cacheHitRate: number;
     costPerMillionTokens: number;
+    throughput?: ThroughputStats;
   };
   models: Array<{
     model: string;
@@ -51,6 +59,7 @@ export type OverviewResponse = {
     effectiveCostPerMillionTokens: number | null;
     fiveHourQuota?: ModelQuotaEstimate | null;
     weeklyQuota?: ModelQuotaEstimate | null;
+    throughput?: ThroughputStats;
   }>;
   projects: Array<{
     project: string;

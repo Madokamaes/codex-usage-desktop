@@ -1726,6 +1726,7 @@ fn convert_to_delta(raw: &RawUsage) -> ModelUsage {
         },
         is_fallback: None,
         fast_usage: None,
+        throughput: Default::default(),
     }
 }
 

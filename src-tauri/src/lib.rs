@@ -15,6 +15,7 @@ mod session_file;
 mod session_index;
 mod session_replay;
 mod types;
+mod throughput;
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};

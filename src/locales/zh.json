@@ -1,4 +1,13 @@
 {
+  "throughput": {
+    "label": "估算 TPS",
+    "explanation": "输出 token（含推理）除以有效调用耗时。包含首 token 等待，排除工具执行和空闲时间，反映平均速度。",
+    "coverage": "{{count}} 次调用 · 覆盖 {{coverage}} 输出",
+    "no_data": "暂无计时数据",
+    "chart_view": "趋势视图",
+    "usage_view": "用量与费用",
+    "chart_note": "每日 TPS 按有效样本的总输出 ÷ 总耗时计算；缺少计时数据的日期显示为空缺。"
+  },
   "common": {
     "dashboard": "仪表盘",
     "model": "模型",
@@ -240,6 +249,7 @@
     "total_bar_label": "总 Token {{total}}，为区间峰值的 {{percent}}",
     "cost_bar_label": "成本 {{cost}}，为区间峰值的 {{percent}}",
     "sort": {
+      "tps": "估算 TPS",
       "label": "排序字段",
       "date": "日期",
       "totalTokens": "总 Token",
@@ -451,8 +461,10 @@
     "365d": "最近 365 天"
   },
   "range_switcher": {
+    "start_date": "开始日期",
+    "end_date": "结束日期",
     "aria_select_range": "选择时间范围",
-    "custom_range": "自定义时间范围...",
+    "custom_range": "自定义",
     "modal_title": "自定义时间范围",
     "modal_close_aria": "关闭自定义范围弹窗",
     "selected_range": "已选范围：从 {{start}} 至 {{end}}",
