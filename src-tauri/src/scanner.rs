@@ -1123,8 +1123,13 @@ mod tests {
         let coexist = scan_codex_usage(&mut db, &pricing, Some(codex_home.clone()), Some("UTC".into())).unwrap();
         assert_eq!(coexist.metrics.files_scanned, 5);
         assert_eq!(crate::db::query_all_daily_rows(&db).unwrap()[0].total_tokens, 7500);
+        // Give this same-size rewrite a distinct cache timestamp even when both
+        // scans finish within one millisecond on a fast filesystem.
+        let restored_modified = fs::metadata(&paths[0]).unwrap().modified().unwrap()
+            + std::time::Duration::from_secs(1);
         for path in &paths {
             fs::write(path, &raw).unwrap();
+            fs::File::options().write(true).open(path).unwrap().set_modified(restored_modified).unwrap();
             fs::remove_file(path.with_extension("jsonl.zst")).unwrap();
         }
         scan_codex_usage(&mut db, &pricing, Some(codex_home), Some("UTC".into())).unwrap();
