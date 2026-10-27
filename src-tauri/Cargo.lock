@@ -549,7 +549,7 @@ dependencies = [
 
 [[package]]
 name = "codex-usage-desktop"
-version = "3.8.8"
+version = "3.8.9"
 dependencies = [
  "chrono",
  "chrono-tz",

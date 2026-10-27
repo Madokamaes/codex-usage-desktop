@@ -533,6 +533,9 @@ fn embedded_pricing() -> BTreeMap<String, LiteLlmModelPricing> {
         // Standard rates verified 2026-09-30 (USD/token):
         // https://developers.openai.com/api/docs/models/gpt-6.1-sol
         ("gpt-6.1-sol", 2.0e-6, 1.0e-7, 1.0e-5),
+        // Standard rates verified 2026-10-27 (USD/token):
+        // https://developers.openai.com/api/docs/models/gpt-6.1-terra
+        ("gpt-6.1-terra", 1.0e-6, 5.0e-8, 5.0e-6),
     ]
     .into_iter()
     .map(|(model, input, cached, output)| {
@@ -748,6 +751,26 @@ mod tests {
         ] {
             assert_eq!(source.pricing_for_model(model), resolved.pricing);
         }
+    }
+
+    #[test]
+    fn embedded_pricing_calculates_gpt_6_1_terra_cost() {
+        let source = PricingSource::embedded();
+        let usage = ModelUsage {
+            input_tokens: 1_000_000,
+            cached_input_tokens: 200_000,
+            output_tokens: 300_000,
+            total_tokens: 1_300_000,
+            ..ModelUsage::default()
+        };
+        let resolved = source.resolve_pricing_for_model("gpt-6.1-terra");
+
+        assert_eq!(resolved.status, PricingStatus::Priced);
+        assert_eq!(resolved.pricing.input_cost_per_m_token, 1.0);
+        assert!((resolved.pricing.cached_input_cost_per_m_token - 0.05).abs() < f64::EPSILON);
+        assert_eq!(resolved.pricing.output_cost_per_m_token, 5.0);
+        assert!((calculate_cost_usd(&usage, resolved.pricing) - 2.31).abs() < 1e-12);
+        assert_eq!(source.pricing_for_model("openai/gpt-6.1-terra"), resolved.pricing);
     }
 
     #[test]
