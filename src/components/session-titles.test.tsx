@@ -831,7 +831,10 @@ describe("session titles", () => {
       if (command === "fetch_project_analytics") return {
         project: "/repo/app", displayName: "app", range: "30d", startDate: "2026-07-01", endDate: "2026-07-30", timezone: "UTC",
         summary: { project: "/repo/app", displayName: "app", inputTokens: 200, cachedInputTokens: 40, outputTokens: 80, totalTokens: 280, costUSD: 0.002 },
-        models: Array.from({ length: 7 }, (_, index) => ({ model: `model-${index + 1}`, totalTokens: 70 - index * 10 })),
+        models: Array.from({ length: 7 }, (_, index) => ({
+          model: `model-${index + 1}`, inputTokens: 70 - index * 10, cachedInputTokens: 0,
+          outputTokens: 0, totalTokens: 70 - index * 10, costUSD: 0,
+        })),
         daily: [{ date: "2026-07-30", inputTokens: 200, cachedInputTokens: 40, outputTokens: 80, totalTokens: 280, costUSD: 0.002 }],
       };
       throw new Error(`Unexpected invoke: ${command}`);
@@ -846,23 +849,28 @@ describe("session titles", () => {
       />,
     );
 
-    await waitFor(() => expect(screen.getByText("Alpha launch notes")).toBeInTheDocument());
+    await screen.findByText("Daily token and cost trend");
     const breakdown = screen.getByText("Uncached").closest("dl")!;
     expect(within(breakdown).getByText("160")).toBeInTheDocument();
     expect(within(breakdown).getByText("200")).toBeInTheDocument();
     expect(within(breakdown).getByText("40")).toBeInTheDocument();
     expect(within(breakdown).getByText("80")).toBeInTheDocument();
+    expect(invokeMock).toHaveBeenCalledWith("fetch_project_analytics", { project: "/repo/app", range: "30d" });
+    expect(invokeMock).toHaveBeenCalledWith("fetch_session_details", { projectFilter: { project: "/repo/app", range: "30d" } });
+    await userEvent.click(screen.getByRole("button", { name: "Model" }));
+    expect(screen.getByText("Other")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Sessions" }));
     const sessionsTableContainer = screen.getByRole("table").parentElement!;
     expect(sessionsTableContainer).toHaveClass("overflow-x-auto");
     expect(sessionsTableContainer).not.toHaveClass("overflow-auto", "max-h-[36vh]");
-    expect(invokeMock).toHaveBeenCalledWith("fetch_project_analytics", { project: "/repo/app", range: "30d" });
-    expect(screen.getByText("Other")).toBeInTheDocument();
-    expect(screen.getByText("Daily token and cost trend")).toBeInTheDocument();
     await userEvent.type(screen.getByPlaceholderText("Search title, session ID, model, or project..."), "alpha launch");
 
     expect(screen.getByText("Alpha launch notes")).toBeInTheDocument();
     expect(screen.getByText(/alpha-id/)).toBeInTheDocument();
     expect(screen.queryByText("Beta cleanup")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Alpha launch notes" }));
+    expect(screen.getByText("Daily session usage")).toBeInTheDocument();
+    expect(screen.getByRole("rowheader", { name: "2026-07-15" })).toBeInTheDocument();
   });
 
   it("shows and searches Codex project labels while retaining cwd filtering", async () => {
@@ -892,6 +900,7 @@ describe("session titles", () => {
     render(<ProjectSessionsModal project={{ project: "/repo/codex-usage-desktop", displayName: "codex-usage-desktop", codexProjectName: "Codex Usage Desktop", totalTokens: 2, costUSD: 0 }} range="30d" onClose={vi.fn()} onGoToSessions={vi.fn()} />);
 
     expect(await screen.findByRole("dialog", { name: "Codex Usage Desktop" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Sessions" }));
     await userEvent.type(screen.getByPlaceholderText("Search title, session ID, model, or project..."), "Codex Usage");
     expect(screen.getByText("Usage work")).toBeInTheDocument();
     expect(invokeMock).toHaveBeenCalledWith("fetch_project_analytics", { project: "/repo/codex-usage-desktop", range: "30d" });
@@ -906,8 +915,9 @@ describe("session titles", () => {
 
     render(<ProjectSessionsModal project={{ project: "/repo/app", displayName: "app", totalTokens: 140, costUSD: 0.001 }} range="7d" onClose={vi.fn()} onGoToSessions={vi.fn()} />);
 
-    expect(await screen.findByText("Available session")).toBeInTheDocument();
     expect(await screen.findByText(/analytics offline/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Sessions" }));
+    expect(await screen.findByText("Available session")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Search title, session ID, model, or project...")).toBeEnabled();
   });
 

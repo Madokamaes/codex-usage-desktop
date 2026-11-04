@@ -33,7 +33,7 @@ fn range_days(range: &str) -> Option<i64> {
     }
 }
 
-fn resolve_range(range: &str, timezone: &str) -> Result<(String, String, i64), String> {
+pub(crate) fn resolve_range(range: &str, timezone: &str) -> Result<(String, String, i64), String> {
     if range.starts_with("custom:") {
         let parts: Vec<&str> = range["custom:".len()..].split('_').collect();
         if parts.len() != 2 {
@@ -112,10 +112,18 @@ pub fn get_overview_for_account(
     let total_tokens = daily.iter().map(|day| day.total_tokens).sum::<i64>();
     let cost_usd = daily.iter().map(|day| day.cost_usd).sum::<f64>();
     let mut models_by_name = BTreeMap::<String, ModelUsage>::new();
+    let mut model_cache_daily = BTreeMap::<String, BTreeMap<String, f64>>::new();
     let mut projects_by_path = BTreeMap::<String, ProjectUsage>::new();
     let mut project_last_active_dates = BTreeMap::<String, String>::new();
     for row in rows_by_date.values() {
         for (model, usage) in &row.models {
+            if usage.input_tokens > 0 {
+                model_cache_daily.entry(model.clone()).or_default().insert(
+                    row.date.clone(),
+                    usage.cached_input_tokens.clamp(0, usage.input_tokens) as f64
+                        / usage.input_tokens as f64,
+                );
+            }
             let summary = models_by_name.entry(model.clone()).or_default();
             summary.merge_fast_usage(usage);
             summary.throughput.merge(&usage.throughput);
@@ -247,6 +255,7 @@ pub fn get_overview_for_account(
         models,
         projects,
         project_daily,
+        model_cache_daily,
     })
 }
 
@@ -311,7 +320,11 @@ pub fn get_project_analytics_for_account(
         .iter()
         .map(|(model, usage)| ProjectAnalyticsModelRow {
             model: model.clone(),
+            input_tokens: usage.input_tokens,
+            cached_input_tokens: usage.cached_input_tokens,
+            output_tokens: usage.output_tokens,
             total_tokens: usage.total_tokens,
+            cost_usd: calculate_cost_usd(usage, pricing_source.pricing_for_model(model)),
         })
         .collect::<Vec<_>>();
     models.sort_by(|a, b| {
@@ -739,6 +752,7 @@ mod tests {
                 project_usage(9_000_000, 0, 0, "gpt-5"),
             ),
         ]);
+        first.models = project_usage(10_000_000, 200_000, 100_000, "gpt-5").models;
         let mut third = daily_row("2026-07-03", 0, 0, 0, 0, 0.0);
         third.projects = BTreeMap::from([(
             "/repo/app".to_string(),
@@ -772,6 +786,7 @@ mod tests {
         assert_eq!(app_daily[1].total_tokens, 0);
         assert_eq!(app_daily[2].total_tokens, 550_000);
         assert_eq!(overview.project_daily["/repo/other"][2].total_tokens, 0);
+        assert_eq!(overview.model_cache_daily["gpt-5"], BTreeMap::from([("2026-07-01".into(), 0.02)]));
         let app_total = overview
             .projects
             .iter()

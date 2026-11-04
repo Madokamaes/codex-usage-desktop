@@ -464,6 +464,7 @@ mod tests {
                 cost_usd: 0.005275,
             }],
             project_daily: Default::default(),
+            model_cache_daily: Default::default(),
         }
     }
 

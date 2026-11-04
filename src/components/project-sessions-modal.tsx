@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Cpu, FileText, Folder, Search, Terminal, X } from "lucide-react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { ArrowRight, ChevronDown, Cpu, Folder, Search, Terminal, X } from "lucide-react";
 import { Area, Bar, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import dayjs from "dayjs";
 import {
@@ -18,6 +18,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { useTranslation } from "react-i18next";
 import { projectLabel, sessionProjectReferences } from "@/lib/project-reference";
 import { projectTokenBreakdown } from "@/lib/project-analytics";
+import { cn } from "@/lib/utils";
 
 type ProjectSessionsModalProps = {
   project: Pick<OverviewResponse["projects"][number], "project" | "displayName" | "codexProjectId" | "codexProjectName" | "codexProjectRoot" | "totalTokens" | "costUSD">;
@@ -35,7 +36,45 @@ function formatBytes(bytes: number) {
 }
 
 function cleanSessionId(sessionId: string) {
-  return sessionId.replace(/\.jsonl$/, "");
+  return sessionId.replace(/\.jsonl(?:\.zst)?$/, "");
+}
+
+const usageKeys = ["totalTokens", "inputTokens", "cachedInputTokens", "outputTokens", "costUSD"] as const;
+
+function TokenUsageCells({ usage }: { usage: Pick<SessionDetailRow, (typeof usageKeys)[number]> }) {
+  return <>{usageKeys.map((key) => <td key={key} className="px-4 py-2 text-right tabular-nums">
+    {key === "costUSD" ? formatCurrency(usage[key]) : formatNumber(usage[key])}
+  </td>)}</>;
+}
+
+function SessionDailyUsage({ session }: { session: SessionDetailRow }) {
+  const { t } = useTranslation();
+  const daily = [...session.dailyUsage].sort((a, b) => a.date.localeCompare(b.date));
+  return <div className="space-y-3">
+    <h5 className="font-semibold">{t("project_modal.session_daily")}</h5>
+    <div className="h-40 min-w-0">
+      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+        <ComposedChart data={daily}>
+          <CartesianGrid stroke="rgb(var(--border) / 0.5)" vertical={false} />
+          <XAxis dataKey="date" tickFormatter={formatTrendDateLabel} minTickGap={16} fontSize={11} />
+          <YAxis tickFormatter={formatCompactNumber} fontSize={11} width={55} />
+          <Tooltip formatter={(value) => formatNumber(Number(value))} />
+          <Bar dataKey="totalTokens" name={t("project_modal.total_tokens")} fill="rgb(var(--primary))" maxBarSize={32} isAnimationActive={false} />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+    <table className="w-full text-sm">
+      <thead><tr className="border-b border-border text-xs text-muted-foreground">
+        {["common.date", "project_modal.total_tokens", "projects.sort.input", "project_modal.cached", "project_modal.output", "common.cost"].map((key, index) =>
+          <th key={key} className={cn("px-4 py-2", index === 0 ? "text-left" : "text-right")}>{t(key)}</th>
+        )}
+      </tr></thead>
+      <tbody>{daily.map((day) => <tr key={day.date} className="border-b border-border/50 last:border-0">
+        <th scope="row" className="whitespace-nowrap px-4 py-2 text-left font-medium tabular-nums">{day.date}</th>
+        <TokenUsageCells usage={day} />
+      </tr>)}</tbody>
+    </table>
+  </div>;
 }
 
 function TrendTooltip({ active, payload, label, t }: any) {
@@ -62,6 +101,8 @@ export function ProjectSessionsModal({ project, range, accountId = null, onClose
   const [analyticsLoading, setAnalyticsLoading] = useState(true);
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [view, setView] = useState<"overview" | "models" | "sessions">("overview");
+  const [expandedSession, setExpandedSession] = useState<string | null>(null);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
@@ -85,13 +126,13 @@ export function ProjectSessionsModal({ project, range, accountId = null, onClose
     let active = true;
     setSessionsLoading(true);
     setSessionsError(null);
-    void fetchSessionDetails(accountId).then((data) => {
-      if (active) setSessions(data.filter((session) => session.projects?.includes(project.project)));
+    void fetchSessionDetails(accountId, { project: project.project, range }).then((data) => {
+      if (active) setSessions(data.sort((a, b) => b.totalTokens - a.totalTokens));
     }).catch((error) => {
       if (active) setSessionsError(error instanceof Error ? error.message : t("project_modal.no_sessions"));
     }).finally(() => { if (active) setSessionsLoading(false); });
     return () => { active = false; };
-  }, [project.project, accountId, t]);
+  }, [project.project, range, accountId, t]);
 
   const filteredSessions = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -126,20 +167,26 @@ export function ProjectSessionsModal({ project, range, accountId = null, onClose
         <button type="button" onClick={onClose} className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40" aria-label={t("range_switcher.modal_close_aria")}><X className="h-5 w-5" /></button>
       </div>
 
-      <div className="flex-1 space-y-6 overflow-y-auto p-6">
-        <section aria-labelledby="project-analytics-title" className="space-y-4">
+      <nav aria-label={t("project_modal.project_details")} className="flex gap-1 border-b border-border px-6 py-2">
+        {(["overview", "models", "sessions"] as const).map((item) =>
+          <Button key={item} size="sm" variant={view === item ? "primary" : "ghost"} aria-pressed={view === item} onClick={() => setView(item)}>
+            {t(item === "overview" ? "project_modal.overview" : item === "models" ? "common.model" : "common.sessions")}
+          </Button>
+        )}
+      </nav>
+      <div key={view} className="flex-1 space-y-6 overflow-y-auto p-6">
+        {view !== "sessions" && <section aria-labelledby="project-analytics-title" className="space-y-4">
           <h4 id="project-analytics-title" className="text-sm font-bold text-foreground">{t("project_modal.analytics_title")}</h4>
           {analyticsLoading ? <div className="rounded-xl border border-border p-8 text-center text-sm text-muted-foreground">{t("project_modal.analytics_loading")}</div>
             : analyticsError ? <div className="rounded-xl border border-error/20 bg-error/5 p-4 text-sm text-error">{t("project_modal.analytics_error")}: {analyticsError}</div>
               : analytics && summary && summaryParts ? <>
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {view === "overview" && <><div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                   {[[t("project_modal.total_tokens"), formatNumber(summary.totalTokens)], [t("project_modal.cache_hit"), formatPercent(cacheHitRate)], [t("project_modal.estimated_cost"), formatCurrency(summary.costUSD)], [t("common.sessions"), sessionsLoading ? "—" : formatNumber(sessions.length)]].map(([label, value]) => <div key={label} className="rounded-xl border border-border bg-surface p-4"><p className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</p><p className="mt-1 text-xl font-bold tabular-nums text-foreground">{value}</p></div>)}
                 </div>
                 <dl className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-surface p-4 text-sm sm:grid-cols-4">
                   {[{ label: t("projects.values.uncached"), value: summaryParts.nonCachedInput }, { label: t("projects.sort.input"), value: summary.inputTokens }, { label: t("project_modal.cached"), value: summaryParts.cachedInput }, { label: t("project_modal.output"), value: summaryParts.output }].map(({ label, value }) => <div key={label} className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 font-semibold tabular-nums text-foreground">{formatNumber(value)}</dd></div>)}
-                </dl>
-                <div className="grid gap-4 lg:grid-cols-[0.8fr_1.2fr]">
-                  <Card className="overflow-hidden">
+                </dl></>}
+                  {view === "models" && <><Card className="overflow-hidden">
                     <CardHeader>
                       <CardTitle>{t("project_modal.model_share")}</CardTitle>
                       <CardDescription>{t("project_modal.model_share_desc")}</CardDescription>
@@ -151,7 +198,21 @@ export function ProjectSessionsModal({ project, range, accountId = null, onClose
                       </>}
                     </CardContent>
                   </Card>
-                  <Card className="overflow-hidden">
+                  {analytics.models.length > 0 && <div className="overflow-x-auto rounded-xl border border-border">
+                    <table className="w-full min-w-[700px] text-sm">
+                      <thead><tr className="border-b border-border text-xs text-muted-foreground">
+                        {["common.model", "project_modal.total_tokens", "projects.sort.input", "project_modal.cached", "project_modal.output", "common.cost", "project_modal.cache_hit"].map((key, index) =>
+                          <th key={key} className={cn("px-4 py-2", index === 0 ? "text-left" : "text-right")}>{t(key)}</th>
+                        )}
+                      </tr></thead>
+                      <tbody>{analytics.models.map((model) => <tr key={model.model} className="border-b border-border/60 last:border-0">
+                        <th scope="row" className="px-4 py-2 text-left font-medium">{model.model}</th>
+                        <TokenUsageCells usage={model} />
+                        <td className="px-4 py-2 text-right tabular-nums">{model.inputTokens > 0 ? formatPercent(projectTokenBreakdown(model).cachedInput / model.inputTokens) : "—"}</td>
+                      </tr>)}</tbody>
+                    </table>
+                  </div>}</>}
+                  {view === "overview" && <Card className="overflow-hidden">
                     <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-border/80">
                       <div><CardTitle>{t("project_modal.daily_trend")}</CardTitle><CardDescription>{t("project_modal.daily_trend_desc")}</CardDescription></div>
                       <div className="flex flex-wrap justify-end gap-x-3 gap-y-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground" aria-label={t("project_modal.daily_trend")}>
@@ -176,20 +237,51 @@ export function ProjectSessionsModal({ project, range, accountId = null, onClose
                         <Line yAxisId="cost" type="monotone" dataKey="costUSD" stroke="rgb(var(--primary))" strokeWidth={2.75} dot={{ r: 2.8, strokeWidth: 1.5, fill: "rgb(var(--surface))" }} activeDot={{ r: 5.5, strokeWidth: 2.25, fill: "rgb(var(--surface))" }} isAnimationActive={false} />
                       </ComposedChart></ResponsiveContainer></div>}
                     </CardContent>
-                  </Card>
-                </div>
+                  </Card>}
               </> : <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{t("project_modal.no_analytics")}</div>}
-        </section>
+        </section>}
 
-        <section aria-labelledby="project-sessions-title" className="space-y-4">
+        {view === "sessions" && <section aria-labelledby="project-sessions-title" className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><h4 id="project-sessions-title" className="text-sm font-bold text-foreground">{t("project_modal.sessions_list")}</h4><p className="text-xs text-muted-foreground">{searchQuery ? t("project_modal.showing_filtered", { filtered: filteredSessions.length }) : t("project_modal.subtitle_desc")}</p></div><div className="relative w-full sm:max-w-xs"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><input aria-label={t("project_modal.search_aria")} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder={t("project_modal.search_placeholder")} className="w-full rounded-lg border border-border bg-surface py-2 pl-9 pr-3 text-xs outline-none focus:ring-2 focus:ring-primary/30" /></div></div>
           {sessionsLoading ? <div className="rounded-xl border border-border p-8 text-center text-sm text-muted-foreground">{t("loading.loading_sessions")}</div>
             : sessionsError ? <div className="rounded-xl border border-error/20 bg-error/5 p-4 text-sm text-error">{sessionsError}</div>
               : filteredSessions.length === 0 ? <div className="rounded-xl border border-dashed border-border p-8 text-center"><Terminal className="mx-auto h-6 w-6 text-muted-foreground" /><p className="mt-2 text-sm font-medium">{searchQuery ? t("project_modal.no_matching_sessions") : t("project_modal.no_sessions")}</p></div>
-                : <div className="overflow-x-auto rounded-xl border border-border"><table className="min-w-[850px] w-full text-sm"><thead className="sticky top-0 bg-surface"><tr className="text-left text-[10px] uppercase tracking-wider text-muted-foreground"><th className="border-b border-border px-4 py-3">{t("project_modal.session_id_file")}</th><th className="border-b border-border px-4 py-3">{t("common.model")}</th><th className="border-b border-border px-4 py-3 text-right">{t("project_modal.total_tokens")}</th><th className="border-b border-border px-4 py-3 text-right">{t("project_modal.input")}</th><th className="border-b border-border px-4 py-3 text-right">{t("project_modal.cached")}</th><th className="border-b border-border px-4 py-3 text-right">{t("project_modal.output")}</th><th className="border-b border-border px-4 py-3 text-right">{t("common.cost")}</th></tr></thead><tbody>{filteredSessions.map((session) => <tr key={session.path} className="border-b border-border/60"><td className="px-4 py-3"><div className="flex items-center gap-1.5 font-semibold"><FileText className="h-3.5 w-3.5" />{session.threadName || cleanSessionId(session.sessionId)}</div><p className="mt-1 font-mono text-[9px] text-muted-foreground">{session.threadName ? `${cleanSessionId(session.sessionId)} · ` : ""}{dayjs(session.modifiedAtMs).format("YYYY-MM-DD HH:mm:ss")} · {formatBytes(session.sizeBytes)}</p></td><td className="px-4 py-3"><div className="flex flex-wrap gap-1">{session.models?.length ? session.models.map((model) => { const tone = modelTone(model); return <span key={model} data-model={model} data-model-tone={tone.index} className={`rounded-full border px-2 py-0.5 text-[9px] font-semibold ${tone.className}`}><Cpu className="mr-1 inline h-2.5 w-2.5" />{model}</span>; }) : <span className="text-xs text-muted-foreground">{t("project_modal.no_models")}</span>}</div></td>{[session.totalTokens, session.inputTokens, session.cachedInputTokens, session.outputTokens].map((value, index) => <td key={index} className="px-4 py-3 text-right tabular-nums">{formatNumber(value)}</td>)}<td className="px-4 py-3 text-right font-semibold tabular-nums">{formatCurrency(session.costUSD)}</td></tr>)}</tbody></table></div>}
-        </section>
+                : <div className="overflow-x-auto rounded-xl border border-border">
+                    <table className="min-w-[850px] w-full text-sm">
+                      <thead><tr className="border-b border-border text-left text-[10px] uppercase tracking-wider text-muted-foreground">
+                        {["project_modal.session_id_file", "common.model", "project_modal.total_tokens", "projects.sort.input", "project_modal.cached", "project_modal.output", "common.cost"].map((key, index) =>
+                          <th key={key} className={cn("px-4 py-3", index >= 2 && "text-right")}>{t(key)}</th>
+                        )}
+                      </tr></thead>
+                      <tbody>{filteredSessions.map((session) => {
+                        const expanded = expandedSession === session.path;
+                        return <Fragment key={session.path}>
+                          <tr className="border-b border-border/60">
+                            <td className="px-4 py-3">
+                              <button type="button" aria-expanded={expanded} onClick={() => setExpandedSession(expanded ? null : session.path)} className="flex items-center gap-1.5 text-left font-semibold text-primary hover:underline">
+                                <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 transition-transform", expanded && "rotate-180")} />
+                                {session.threadName || cleanSessionId(session.sessionId)}
+                              </button>
+                              <p className="mt-1 font-mono text-[9px] text-muted-foreground">{session.threadName ? `${cleanSessionId(session.sessionId)} · ` : ""}{dayjs(session.modifiedAtMs).format("YYYY-MM-DD HH:mm:ss")} · {formatBytes(session.sizeBytes)}</p>
+                            </td>
+                            <td className="px-4 py-3"><div className="flex flex-wrap gap-1">
+                              {session.models.length ? session.models.map((model) => {
+                                const tone = modelTone(model);
+                                return <span key={model} data-model={model} data-model-tone={tone.index} className={`rounded-full border px-2 py-0.5 text-[9px] font-semibold ${tone.className}`}><Cpu className="mr-1 inline h-3 w-3" />{model}</span>;
+                              }) : <span className="text-xs text-muted-foreground">{t("project_modal.no_models")}</span>}
+                            </div></td>
+                            <TokenUsageCells usage={session} />
+                          </tr>
+                          {expanded && <tr className="border-b border-border/60 bg-muted/30">
+                            <td colSpan={7} className="p-4"><SessionDailyUsage session={session} /></td>
+                          </tr>}
+                        </Fragment>;
+                      })}</tbody>
+                    </table>
+                  </div>}
+        </section>}
       </div>
-      <div className="flex items-center justify-between border-t border-border/60 bg-muted/20 px-6 py-4"><Button variant="secondary" size="sm" onClick={onClose}>{t("common.close")}</Button><Button variant="primary" size="sm" onClick={() => onGoToSessions(project.project)}>{t("project_modal.view_in_sessions_tab")}<ArrowRight className="ml-1.5 h-4 w-4" /></Button></div>
+      <div className="flex items-center justify-between border-t border-border/60 bg-muted/20 px-6 py-4"><Button variant="secondary" size="sm" onClick={onClose}>{t("common.close")}</Button><Button variant="secondary" size="sm" onClick={() => onGoToSessions(project.project)}>{t("project_modal.view_in_sessions_tab")}<ArrowRight className="ml-1.5 h-4 w-4" /></Button></div>
     </div>
   </div>;
 }

@@ -1,25 +1,62 @@
 import { useMemo, useRef, useState } from "react";
 import { AlertTriangle, ChevronLeft, ChevronRight, LoaderCircle, RefreshCw, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ModelUsageCard } from "@/components/model-usage-card";
 import { RangeSwitcher } from "@/components/range-switcher";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { fetchModelPricingCatalog, refreshModelPricing, type ModelPricingCatalogResponse, type OverviewResponse, type RangeKey } from "@/lib/api";
-import { formatCurrency } from "@/lib/formatters";
+import { formatCurrency, formatPercent } from "@/lib/formatters";
+import { formatTrendDateLabel } from "@/lib/usage-dashboard";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 50;
 
 type ModelsPageProps = {
   models: OverviewResponse["models"];
+  daily?: OverviewResponse["daily"];
+  modelCacheDaily?: OverviewResponse["modelCacheDaily"];
   range: RangeKey;
   onRangeChange: (range: RangeKey) => void;
   onPricingRefreshed?: () => void | Promise<void>;
 };
 
-export function ModelsPage({ models, range, onRangeChange, onPricingRefreshed }: ModelsPageProps) {
+function ModelCacheTrend({ models, daily, modelCacheDaily }: Pick<ModelsPageProps, "models" | "daily" | "modelCacheDaily">) {
+  const { t } = useTranslation();
+  const [selectedModel, setSelectedModel] = useState("");
+  const model = models.find((row) => row.model === selectedModel)
+    ?? models.find((row) => row.inputTokens > 0) ?? models[0];
+  if (!model || !daily || !modelCacheDaily) return null;
+
+  const rates = modelCacheDaily[model.model];
+  const data = daily.map(({ date }) => ({ date, rate: rates?.[date] ?? null }));
+  return <Card>
+    <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div><CardTitle>{t("models.cache_trend.title")}</CardTitle><CardDescription>{t("models.cache_trend.description")}</CardDescription></div>
+      <Select value={model.model} onValueChange={setSelectedModel}>
+        <SelectTrigger aria-label={t("common.model")} className="w-full sm:w-64"><SelectValue /></SelectTrigger>
+        <SelectContent>{models.map((row) => <SelectItem key={row.model} value={row.model}>{row.model}</SelectItem>)}</SelectContent>
+      </Select>
+    </CardHeader>
+    <CardContent>
+      {rates && Object.keys(rates).length > 0 ? <div className="h-52 min-w-0">
+        <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+          <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+            <CartesianGrid stroke="rgb(var(--border) / 0.5)" vertical={false} />
+            <XAxis dataKey="date" tickFormatter={formatTrendDateLabel} minTickGap={16} fontSize={11} />
+            <YAxis domain={[0, 1]} ticks={[0, 0.25, 0.5, 0.75, 1]} tickFormatter={formatPercent} fontSize={11} width={65} />
+            <Tooltip formatter={(value) => formatPercent(Number(value))} />
+            <Line type="linear" dataKey="rate" name={t("models.summary.cache_hit")} stroke="rgb(var(--success))" strokeWidth={2} dot={{ r: 2.5 }} isAnimationActive={false} />
+          </LineChart>
+        </ResponsiveContainer>
+      </div> : <p className="py-8 text-center text-sm text-muted-foreground">{t("models.cache_trend.no_input")}</p>}
+    </CardContent>
+  </Card>;
+}
+
+export function ModelsPage({ models, daily, modelCacheDaily, range, onRangeChange, onPricingRefreshed }: ModelsPageProps) {
   const { t } = useTranslation();
   const [view, setView] = useState<"usage" | "catalog">("usage");
   const [catalog, setCatalog] = useState<ModelPricingCatalogResponse | null>(null);
@@ -93,7 +130,7 @@ export function ModelsPage({ models, range, onRangeChange, onPricingRefreshed }:
       {(["usage", "catalog"] as const).map((item) => <button key={item} id={`models-${item}-tab`} data-testid={`models-${item}-tab`} type="button" role="tab" aria-selected={view === item} aria-controls={`models-${item}-panel`} onClick={() => selectView(item)} className={cn("rounded-md px-3 py-1.5 text-sm font-medium", view === item ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>{t(`models.views.${item}`)}</button>)}
     </div>
 
-    {view === "usage" ? <div id="models-usage-panel" role="tabpanel" aria-labelledby="models-usage-tab"><ModelUsageCard models={models} /></div> : <div id="models-catalog-panel" role="tabpanel" aria-labelledby="models-catalog-tab" className="space-y-4" data-testid="pricing-catalog">
+    {view === "usage" ? <div id="models-usage-panel" role="tabpanel" aria-labelledby="models-usage-tab" className="space-y-4"><ModelCacheTrend models={models} daily={daily} modelCacheDaily={modelCacheDaily} /><ModelUsageCard models={models} /></div> : <div id="models-catalog-panel" role="tabpanel" aria-labelledby="models-catalog-tab" className="space-y-4" data-testid="pricing-catalog">
       {catalog?.isLimited ? <div role="status" className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{t("models.catalog.limited")}</div> : null}
       {catalog ? <div className="flex flex-col gap-3 sm:flex-row">
         <label className="relative flex-1"><span className="sr-only">{t("models.catalog.search")}</span><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><input data-testid="pricing-search" value={query} onChange={(event) => { setQuery(event.target.value); resetPage(); }} placeholder={t("models.catalog.search")} className="h-10 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring" /></label>

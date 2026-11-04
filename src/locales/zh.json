@@ -305,6 +305,11 @@
     }
   },
   "models": {
+    "cache_trend": {
+      "title": "模型每日缓存命中率",
+      "description": "每日缓存命中率为缓存输入 Token 占总输入 Token 的比例。没有输入的日期留空。",
+      "no_input": "此模型在所选日期范围内没有输入 Token。"
+    },
     "title": "模型使用详情",
     "subtitle": "分析不同 AI 模型下的 Token 消耗与成本分布。",
     "views": { "label": "模型页视图", "usage": "用量分析", "catalog": "价格目录" },
@@ -415,6 +420,8 @@
     "no_projects": "日志中尚无追踪的项目目录数据。"
   },
   "project_modal": {
+    "overview": "概览",
+    "session_daily": "会话每日用量",
     "title": "{{projectName}} 项目会话详情",
     "all_projects": "所有项目",
     "tokens_breakdown": "Token 消耗细分",

@@ -305,6 +305,11 @@
     }
   },
   "models": {
+    "cache_trend": {
+      "title": "Daily cache hit rate by model",
+      "description": "Cached input tokens divided by total input tokens for each day. Days without input are left blank.",
+      "no_input": "This model has no input tokens in the selected range."
+    },
     "title": "Model Usage Details",
     "subtitle": "Analyze your token and cost distribution by model.",
     "views": { "label": "Model page view", "usage": "Usage Analysis", "catalog": "Pricing Catalog" },
@@ -415,6 +420,8 @@
     "no_projects": "No project directories tracked in logs yet."
   },
   "project_modal": {
+    "overview": "Overview",
+    "session_daily": "Daily session usage",
     "title": "Sessions for {{projectName}}",
     "all_projects": "All Projects",
     "tokens_breakdown": "Tokens Breakdown",

@@ -357,12 +357,26 @@ async fn fetch_codex_reset_history(days: u32) -> Result<Vec<CodexResetAnnounceme
 async fn fetch_session_details(
     state: tauri::State<'_, AppState>,
     account_id: Option<String>,
+    project_filter: Option<types::ProjectSessionFilter>,
 ) -> Result<Vec<SessionDetailRow>, String> {
     let database_path = state.database_path.clone();
+    let pricing_cache_path = state.pricing_cache_path.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let db = db::open_database(&database_path)?;
-        let mut sessions = db::query_session_details_for_account(&db, account_id.as_deref())?;
+        let mut db = db::open_database(&database_path)?;
+        let mut sessions = if let Some(filter) = project_filter {
+            let (start_date, end_date, _) =
+                overview::resolve_range(&filter.range, &date::resolve_app_timezone())?;
+            let pricing = load_usage_pricing(&mut db, &pricing_cache_path)?;
+            db::query_scoped_session_details(&db, account_id.as_deref(), Some(db::ProjectSessionScope {
+                project: &filter.project,
+                start_date: &start_date,
+                end_date: &end_date,
+                pricing: &pricing,
+            }))?
+        } else {
+            db::query_session_details_for_account(&db, account_id.as_deref())?
+        };
         let names = session_index::load_thread_names();
         let agents = session_replay::load_session_agents(&db)?
             .into_iter()

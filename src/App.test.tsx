@@ -1091,7 +1091,7 @@ describe("App", () => {
 
     const tabLabels = screen.getAllByRole("tab").map((tab) => tab.textContent);
     expect(tabLabels.indexOf("Monthly")).toBe(tabLabels.indexOf("Daily") + 1);
-    expect(tabLabels.indexOf("Project")).toBe(tabLabels.indexOf("Monthly") + 1);
+    expect(tabLabels.indexOf("Project") + 1).toBe(tabLabels.indexOf("Dashboard"));
 
     await userEvent.click(screen.getByRole("tab", { name: "Monthly" }));
 

@@ -305,6 +305,11 @@
     }
   },
   "models": {
+    "cache_trend": {
+      "title": "モデル別の日次キャッシュヒット率",
+      "description": "各日の入力トークンに占めるキャッシュ済み入力トークンの割合です。入力がない日は空欄になります。",
+      "no_input": "選択した期間にこのモデルの入力トークンはありません。"
+    },
     "title": "モデル使用量の詳細",
     "subtitle": "モデルごとにトークンとコストの分布を分析します。",
     "views": {
@@ -458,6 +463,8 @@
     "no_projects": "ログに記録されたプロジェクトディレクトリはまだありません。"
   },
   "project_modal": {
+    "overview": "概要",
+    "session_daily": "セッションの日別使用量",
     "title": "{{projectName}} のセッション",
     "all_projects": "すべてのプロジェクト",
     "tokens_breakdown": "トークンの内訳",

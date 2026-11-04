@@ -75,6 +75,7 @@ export type OverviewResponse = {
     costUSD: number;
   }>;
   projectDaily?: Record<string, OverviewResponse["daily"]>;
+  modelCacheDaily?: Record<string, Record<string, number>>;
 };
 
 export type ModelQuotaEstimate = {
@@ -99,7 +100,7 @@ export type ProjectAnalyticsResponse = {
   endDate: string;
   timezone: string;
   summary: OverviewResponse["projects"][number];
-  models: Array<{ model: string; totalTokens: number }>;
+  models: Array<Pick<OverviewResponse["models"][number], "model" | "inputTokens" | "cachedInputTokens" | "outputTokens" | "totalTokens" | "costUSD">>;
   daily: OverviewResponse["daily"];
 };
 
@@ -380,9 +381,9 @@ export type ProjectReference = {
   codexProjectRoot?: string;
 };
 
-export async function fetchSessionDetails(accountId?: string | null): Promise<SessionDetailRow[]> {
-  return accountId
-    ? invoke<SessionDetailRow[]>("fetch_session_details", { accountId })
+export async function fetchSessionDetails(accountId?: string | null, projectFilter?: { project: string; range: RangeKey }): Promise<SessionDetailRow[]> {
+  return accountId || projectFilter
+    ? invoke<SessionDetailRow[]>("fetch_session_details", { ...(accountId ? { accountId } : {}), ...(projectFilter ? { projectFilter } : {}) })
     : invoke<SessionDetailRow[]>("fetch_session_details");
 }
 

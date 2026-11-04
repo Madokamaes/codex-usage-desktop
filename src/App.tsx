@@ -349,7 +349,7 @@ export default function App() {
           ) : null}
 
           {!isLoading && view === "models" && overview ? (
-            <ModelsPage models={overview.models} range={range} onRangeChange={handleRangeChange} onPricingRefreshed={handlePricingRefreshed} />
+            <ModelsPage models={overview.models} daily={overview.daily} modelCacheDaily={overview.modelCacheDaily} range={range} onRangeChange={handleRangeChange} onPricingRefreshed={handlePricingRefreshed} />
           ) : null}
 
           {!isLoading && view === "projects" && overview ? (

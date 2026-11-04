@@ -997,6 +997,21 @@ pub fn query_session_details_for_account(
     db: &Connection,
     account_id: Option<&str>,
 ) -> Result<Vec<SessionDetailRow>, String> {
+    query_scoped_session_details(db, account_id, None)
+}
+
+pub struct ProjectSessionScope<'a> {
+    pub project: &'a str,
+    pub start_date: &'a str,
+    pub end_date: &'a str,
+    pub pricing: &'a PricingSource,
+}
+
+pub fn query_scoped_session_details(
+    db: &Connection,
+    account_id: Option<&str>,
+    scope: Option<ProjectSessionScope<'_>>,
+) -> Result<Vec<SessionDetailRow>, String> {
     let mut statement = db
         .prepare(
             r#"
@@ -1045,7 +1060,29 @@ pub fn query_session_details_for_account(
                 let mut projects = std::collections::BTreeSet::new();
                 let mut daily_usage = Vec::with_capacity(daily_rows.len());
 
-                for r in daily_rows {
+                for mut r in daily_rows {
+                    let row_projects = if let Some(scope) = &scope {
+                        if r.date.as_str() < scope.start_date || r.date.as_str() > scope.end_date {
+                            continue;
+                        }
+                        let Some(usage) = r.projects.remove(scope.project) else {
+                            continue;
+                        };
+                        r.input_tokens = usage.input_tokens;
+                        r.cached_input_tokens = usage.cached_input_tokens;
+                        r.output_tokens = usage.output_tokens;
+                        r.reasoning_output_tokens = usage.reasoning_output_tokens;
+                        r.total_tokens = usage.total_tokens;
+                        r.cost_usd = usage.models.iter()
+                            .map(|(model, usage)| {
+                                calculate_cost_usd(usage, scope.pricing.pricing_for_model(model))
+                            })
+                            .sum();
+                        r.models = usage.models;
+                        vec![scope.project.to_string()]
+                    } else {
+                        r.projects.into_keys().collect()
+                    };
                     let quota_usage_for_date = quota_usage
                         .as_ref()
                         .and_then(|usage| usage.daily.get(&r.date).cloned());
@@ -1058,9 +1095,7 @@ pub fn query_session_details_for_account(
                     for model in r.models.keys() {
                         models.insert(model.clone());
                     }
-                    for project in r.projects.keys() {
-                        projects.insert(project.clone());
-                    }
+                    projects.extend(row_projects.iter().cloned());
                     daily_usage.push(SessionDailyUsageRow {
                         date: r.date,
                         input_tokens: r.input_tokens,
@@ -1070,7 +1105,7 @@ pub fn query_session_details_for_account(
                         total_tokens: r.total_tokens,
                         cost_usd: r.cost_usd,
                         models: r.models.into_keys().collect(),
-                        projects: r.projects.into_keys().collect(),
+                        projects: row_projects,
                         quota_usage: quota_usage_for_date,
                     });
                 }
@@ -1109,8 +1144,12 @@ pub fn query_session_details_for_account(
         )
         .map_err(|error| error.to_string())?;
 
-    rows.collect::<Result<Vec<_>, _>>()
-        .map_err(|error| error.to_string())
+    let mut sessions = rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    if scope.is_some() {
+        sessions.retain(|session| !session.daily_usage.is_empty());
+    }
+    Ok(sessions)
 }
 
 #[cfg(test)]
@@ -1581,6 +1620,17 @@ mod tests {
         assert_eq!(sessions[0].daily_usage[1].total_tokens, 300);
         assert_eq!(sessions[0].daily_usage[1].models, ["gpt-5"]);
         assert_eq!(sessions[0].daily_usage[1].projects, ["/repo/app"]);
+
+        let project_sessions = query_scoped_session_details(&db, None, Some(ProjectSessionScope {
+            project: "/repo/app",
+            start_date: "2026-07-02",
+            end_date: "2026-07-02",
+            pricing: &PricingSource::embedded(),
+        })).unwrap();
+        assert_eq!(project_sessions.len(), 1);
+        assert_eq!(project_sessions[0].total_tokens, 140);
+        assert_eq!(project_sessions[0].daily_usage.len(), 1);
+        assert_eq!(project_sessions[0].daily_usage[0].date, "2026-07-02");
         let _ = std::fs::remove_file(path);
     }
 

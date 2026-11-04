@@ -237,7 +237,12 @@ pub struct ProjectReference {
 #[serde(rename_all = "camelCase")]
 pub struct ProjectAnalyticsModelRow {
     pub model: String,
+    pub input_tokens: i64,
+    pub cached_input_tokens: i64,
+    pub output_tokens: i64,
     pub total_tokens: i64,
+    #[serde(rename = "costUSD")]
+    pub cost_usd: f64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -274,6 +279,13 @@ pub struct OverviewResponse {
     pub models: Vec<OverviewModelRow>,
     pub projects: Vec<OverviewProjectRow>,
     pub project_daily: BTreeMap<String, Vec<OverviewDailyRow>>,
+    pub model_cache_daily: BTreeMap<String, BTreeMap<String, f64>>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ProjectSessionFilter {
+    pub project: String,
+    pub range: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
