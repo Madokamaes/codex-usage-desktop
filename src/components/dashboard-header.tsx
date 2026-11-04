@@ -83,6 +83,19 @@ export function DashboardHeader({
             <button
               type="button"
               role="tab"
+              aria-selected={view === "dashboard"}
+              className={`border-b-2 px-0 pb-2 pt-1 text-sm font-medium transition ${
+                view === "dashboard"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+              onClick={() => onViewChange("dashboard")}
+            >
+              {t("common.dashboard")}
+            </button>
+            <button
+              type="button"
+              role="tab"
               data-testid="projects-nav-tab"
               aria-selected={view === "projects"}
               className={`border-b-2 px-0 pb-2 pt-1 text-sm font-medium transition ${
@@ -93,19 +106,6 @@ export function DashboardHeader({
               onClick={() => onViewChange("projects")}
             >
               {t("common.project")}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={view === "dashboard"}
-              className={`border-b-2 px-0 pb-2 pt-1 text-sm font-medium transition ${
-                view === "dashboard"
-                  ? "border-primary text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
-              onClick={() => onViewChange("dashboard")}
-            >
-              {t("common.dashboard")}
             </button>
             <button
               type="button"

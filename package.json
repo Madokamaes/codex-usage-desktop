@@ -1,6 +1,6 @@
 {
   "name": "codex-usage-desktop",
-  "version": "3.8.10",
+  "version": "3.9.0",
   "private": true,
   "type": "module",
   "description": "Codex Usage Desktop fork with per-account session quota tracking and automatic updates.",
