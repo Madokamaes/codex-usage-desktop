@@ -1,4 +1,10 @@
 {
+  "3.8.10": {
+    "releasedAt": "2026-11-04T12:37:47+08:00",
+    "zh": "- 在项目详情中按账号和日期范围查看会话的每日 Token 用量。\n- 项目详情分为概览、模型和会话，项目入口移到仪表盘左侧。\n- 模型页显示各模型的缓存命中率及每日趋势。",
+    "en": "- View daily session token usage in project details for the selected account and date range.\n- Switch between Overview, Models, and Sessions within each project. The Project tab now sits to the left of Dashboard.\n- View each model's cache hit rate and daily trend on the Models page.",
+    "ja": "- 選択したアカウントと期間に応じて、プロジェクト詳細でセッションの日別トークン使用量を表示。\n- プロジェクト詳細を概要・モデル・セッションに分け、プロジェクトをダッシュボードの左に移動。\n- モデルページでモデル別のキャッシュヒット率と日別推移を表示。"
+  },
   "3.8.9": {
     "releasedAt": "2026-10-27T03:28:22Z",
     "zh": "- 内置 GPT-6.1 Terra 标准价格，离线或价格缓存缺失时仍可估算用量成本。",

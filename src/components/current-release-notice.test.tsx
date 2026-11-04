@@ -7,6 +7,9 @@ import { CurrentReleaseNotice } from "./current-release-notice";
 import changelog from "../../changelog.json";
 import tauriConfig from "../../src-tauri/tauri.conf.json";
 
+const release = changelog[tauriConfig.version as keyof typeof changelog];
+const firstBullet = (notes: string) => notes.split("\n")[0].replace(/^- /, "");
+
 afterEach(async () => { await i18n.changeLanguage("en"); });
 
 it("shows the current version's dated main fix in Chinese", async () => {
@@ -14,15 +17,15 @@ it("shows the current version's dated main fix in Chinese", async () => {
   render(<CurrentReleaseNotice />);
   const notice = screen.getByRole("region", { name: "最近更新" });
   expect(notice).toHaveTextContent(`v${tauriConfig.version}`);
-  expect(notice).toHaveTextContent("内置 GPT-6.1 Terra 标准价格");
+  expect(notice).toHaveTextContent(firstBullet(release.zh));
   expect(notice).toHaveTextContent("UTC+8");
-  expect(notice.querySelector("time")).toHaveAttribute("datetime", changelog["3.8.9"].releasedAt);
+  expect(notice.querySelector("time")).toHaveAttribute("datetime", "releasedAt" in release ? release.releasedAt : undefined);
 });
 
 it("selects a localized summary instead of exposing release JSON", async () => {
   await i18n.changeLanguage("en");
   render(<CurrentReleaseNotice />);
   const notice = screen.getByRole("region", { name: "Recent update" });
-  expect(notice).toHaveTextContent("Add built-in GPT-6.1 Terra standard pricing");
+  expect(notice).toHaveTextContent(firstBullet(release.en));
   expect(notice).not.toHaveTextContent("releasedAt");
 });
