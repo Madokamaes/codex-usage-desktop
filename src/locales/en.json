@@ -1,4 +1,45 @@
 {
+  "cloud_usage": {
+    "title": "Cloud Tokens",
+    "description": "Track Cloud task tokens by the computer that started the task.",
+    "server": "Server URL",
+    "key": "Server access key",
+    "connect": "Connect / refresh",
+    "register": "Register a Cloud task",
+    "registration_note": "Register from the computer that started the task while it is running. Live capture reopens the selected chat on Codex and may send a queued message.",
+    "device": "Device name",
+    "task": "Task link or thread ID",
+    "add": "Register",
+    "tasks": "Registered tasks",
+    "coverage_note": "Totals cover observed counts for the registered threads. Missed turns and separate subagent threads may be absent.",
+    "empty": "No Cloud tasks registered.",
+    "input": "Input",
+    "cached": "Cached input",
+    "output": "Output",
+    "reasoning": "Reasoning",
+    "total": "Total",
+    "status": "Status",
+    "missing": "No counts yet",
+    "partial": "Partial capture",
+    "recorded": "Captured",
+    "incomplete_one": "{{count}} task with missing or partial data",
+    "incomplete_other": "{{count}} tasks with missing or partial data",
+    "errors": {
+      "invalid_server": "Enter an HTTPS server URL. HTTP is allowed on this computer's loopback address.",
+      "cloud_auth": "The server rejected the access key.",
+      "task_conflict": "This task is already registered to another device.",
+      "invalid_task": "Enter a valid Cloud thread ID or link and a device name.",
+      "cloud_request": "Couldn't reach the Cloud usage server."
+    },
+    "collector": {
+      "disabled": "Live capture is disabled on the server.",
+      "waiting": "The server is waiting to check registered tasks.",
+      "ready": "The server is checking registered Cloud tasks.",
+      "cloud_login_required": "The collector needs a Codex login on the server.",
+      "cloud_account_changed": "The collector is signed into a different account than this database.",
+      "cloud_unavailable": "The collector cannot connect to Codex Cloud."
+    }
+  },
   "throughput": {
     "label": "Estimated TPS",
     "explanation": "Output tokens (including reasoning) divided by measured request time. Includes first-token waiting; excludes tool execution and idle time. This estimates average speed, not instantaneous generation speed.",

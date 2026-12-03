@@ -1,4 +1,44 @@
 {
+  "cloud_usage": {
+    "title": "Cloud トークン",
+    "description": "Codex Cloud タスクを開始した端末ごとにトークン数を表示します。",
+    "server": "サーバー URL",
+    "key": "サーバーアクセスキー",
+    "connect": "接続・更新",
+    "register": "Cloud タスクを登録",
+    "registration_note": "タスクを開始した端末から、実行中に登録してください。リアルタイム収集では対象のチャットを開き直すため、状況によってはキュー内のメッセージが送信される場合があります。",
+    "device": "端末名",
+    "task": "タスクのリンクまたはスレッド ID",
+    "add": "登録",
+    "tasks": "登録済みタスク",
+    "coverage_note": "合計は登録済みスレッドで取得したトークン数です。未取得のターンや別スレッドのサブエージェントは含まれない場合があります。",
+    "empty": "登録済みの Cloud タスクはありません。",
+    "input": "入力",
+    "cached": "キャッシュ入力",
+    "output": "出力",
+    "reasoning": "推論",
+    "total": "合計",
+    "status": "状態",
+    "missing": "データ未取得",
+    "partial": "一部取得",
+    "recorded": "取得済み",
+    "incomplete_other": "データなし、または一部取得のタスク {{count}} 件",
+    "errors": {
+      "invalid_server": "HTTPS のサーバー URL を入力してください。この端末のループバックアドレスでは HTTP も使えます。",
+      "cloud_auth": "サーバーがアクセスキーを拒否しました。",
+      "task_conflict": "このタスクは別の端末に登録済みです。",
+      "invalid_task": "有効な Cloud のリンクまたはスレッド ID と端末名を入力してください。",
+      "cloud_request": "Cloud 使用状況サーバーに接続できませんでした。"
+    },
+    "collector": {
+      "disabled": "サーバーのリアルタイム収集は無効です。",
+      "waiting": "サーバーは登録済みタスクの確認を待っています。",
+      "ready": "サーバーは登録済みの Cloud タスクを確認中です。",
+      "cloud_login_required": "収集サーバーで Codex にログインしてください。",
+      "cloud_account_changed": "収集サーバーのアカウントがデータベースのアカウントと一致しません。",
+      "cloud_unavailable": "収集サーバーが Codex Cloud に接続できません。"
+    }
+  },
   "throughput": {
     "label": "推定 TPS",
     "explanation": "推論を含む出力トークン数を計測したリクエスト時間で割った平均速度です。最初のトークン待ちを含み、ツール実行と待機時間は除外します。",

@@ -26,6 +26,8 @@
     "build:web": "vite build",
     "build": "pnpm build:web",
     "tauri": "tauri",
+    "cloud:server": "node scripts/cloud-usage-server.mjs",
+    "test:cloud": "node --test scripts/cloud-usage.test.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.e2e.json",
     "test": "node --test scripts/release-tests.cjs && vitest run",
     "test:e2e:build": "tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json",
@@ -62,7 +64,8 @@
     "rehype-katex": "^7.0.1",
     "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
-    "tailwind-merge": "^3.3.1"
+    "tailwind-merge": "^3.3.1",
+    "ws": "8.21.3"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",

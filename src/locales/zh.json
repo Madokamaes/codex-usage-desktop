@@ -1,4 +1,44 @@
 {
+  "cloud_usage": {
+    "title": "Cloud Token",
+    "description": "按发起任务的电脑查看 Codex Cloud Token 用量。",
+    "server": "服务器地址",
+    "key": "服务器访问密钥",
+    "connect": "连接 / 刷新",
+    "register": "登记 Cloud 任务",
+    "registration_note": "请在发起任务的电脑上趁任务运行时登记。实时采集会在 Codex 云端重新打开该会话，在特定情况下可能发出排队消息。",
+    "device": "设备名称",
+    "task": "任务链接或线程 ID",
+    "add": "登记",
+    "tasks": "已登记任务",
+    "coverage_note": "合计为登记线程中已采集的 Token。错过的轮次和独立子代理线程可能未计入。",
+    "empty": "还没有登记 Cloud 任务。",
+    "input": "输入",
+    "cached": "缓存输入",
+    "output": "输出",
+    "reasoning": "推理",
+    "total": "总量",
+    "status": "状态",
+    "missing": "暂无采集数据",
+    "partial": "采集不完整",
+    "recorded": "已采集",
+    "incomplete_other": "{{count}} 条任务缺少数据或采集不完整",
+    "errors": {
+      "invalid_server": "请输入 HTTPS 地址。本机回环地址可用 HTTP。",
+      "cloud_auth": "服务器拒绝了访问密钥。",
+      "task_conflict": "这条任务已登记到另一台设备。",
+      "invalid_task": "请输入有效的 Cloud 链接或线程 ID，并填写设备名称。",
+      "cloud_request": "无法连接 Cloud 用量服务器。"
+    },
+    "collector": {
+      "disabled": "服务器未启用实时采集。",
+      "waiting": "服务器正在等待检查已登记任务。",
+      "ready": "服务器正在检查已登记的 Cloud 任务。",
+      "cloud_login_required": "请在采集服务器上登录 Codex。",
+      "cloud_account_changed": "采集器当前登录账号和该数据库绑定的账号不同。",
+      "cloud_unavailable": "采集器无法连接 Codex Cloud。"
+    }
+  },
   "throughput": {
     "label": "估算 TPS",
     "explanation": "输出 token（含推理）除以有效调用耗时。包含首 token 等待，排除工具执行和空闲时间，反映平均速度。",

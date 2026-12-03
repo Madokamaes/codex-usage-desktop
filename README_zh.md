@@ -12,6 +12,8 @@
 
 ## 不用再猜，Codex 额度去哪了
 
+如果你在多台电脑上使用新版 Codex Cloud，可通过 [Cloud Token 统计与服务器配置](docs/cloud-token-usage.md) 按任务发起设备查看已采集的 Token。
+
 如果你每天都在使用 Codex，你可能也想知道：
 
 - **我的 5 小时或周额度还剩多少？**

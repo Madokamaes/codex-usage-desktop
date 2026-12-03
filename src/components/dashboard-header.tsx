@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { formatDuration } from "@/lib/usage-dashboard";
 import dayjs from "dayjs";
 
-export type DashboardView = "dashboard" | "models" | "projects" | "daily" | "monthly" | "sessions" | "settings" | "logs";
+export type DashboardView = "dashboard" | "models" | "projects" | "daily" | "monthly" | "sessions" | "cloud" | "settings" | "logs";
 
 type DashboardHeaderProps = {
   view: DashboardView;
@@ -160,6 +160,20 @@ export function DashboardHeader({
               onClick={() => onViewChange("monthly")}
             >
               {t("common.monthly")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === "cloud"}
+              data-testid="cloud-nav-tab"
+              className={`whitespace-nowrap border-b-2 px-0 pb-2 pt-1 text-sm font-medium transition ${
+                view === "cloud"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+              onClick={() => onViewChange("cloud")}
+            >
+              {t("cloud_usage.title")}
             </button>
             <button
               type="button"

@@ -1,4 +1,5 @@
 import { CodexLimitsCard } from "@/components/codex-limits-card";
+import { CloudUsagePage } from "@/components/cloud-usage-page";
 import { CodexResetHistoryModal } from "@/components/codex-reset-history";
 import { DailyUsageTable } from "@/components/daily-usage-table";
 import { DashboardHeroCard } from "@/components/dashboard-hero-card";
@@ -415,6 +416,7 @@ export default function App() {
             />
           ) : null}
 
+          {view === "cloud" ? <CloudUsagePage /> : null}
           {!isLoading && view === "settings" ? (
             <SettingsPage
               isResetting={isResetting}

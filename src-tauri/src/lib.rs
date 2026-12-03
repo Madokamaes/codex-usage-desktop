@@ -1,5 +1,6 @@
 mod accounts;
 mod background_process;
+mod cloud_usage;
 mod query_cache;
 mod codex_environment;
 mod codex_limits;
@@ -1089,6 +1090,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            cloud_usage::fetch_cloud_usage,
             scan_usage,
             refresh_usage_data,
             set_background_refresh_interval,
