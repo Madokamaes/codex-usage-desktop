@@ -1046,6 +1046,11 @@ fn load_codex_auth() -> Result<CodexAuth, String> {
     parse_codex_auth(&content)
 }
 
+pub(crate) fn load_cloud_login() -> Option<(String, String)> {
+    let auth = load_codex_auth().ok()?;
+    Some((auth.access_token, auth.account_id?))
+}
+
 fn codex_auth_path() -> Option<PathBuf> {
     Some(selected_codex_environment().home.join("auth.json"))
 }

@@ -23,6 +23,7 @@ tauri-build = { version = "2", features = [] }
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 dirs = "6"
+futures-util = { version = "0.3", features = ["sink"] }
 iana-time-zone = "0.1"
 log = "0.4.29"
 reqwest = { version = "0.12", features = ["blocking", "json", "socks"] }
@@ -36,6 +37,8 @@ tauri-plugin-log = "2.0.0"
 tauri-plugin-updater = "2"
 tauri-plugin-wdio = { version = "1", optional = true }
 tauri-plugin-wdio-webdriver = { version = "1", optional = true }
+tokio = { version = "1", features = ["macros", "sync", "time"] }
+tokio-tungstenite = { version = "0.30", features = ["native-tls"] }
 walkdir = "2"
 zstd = "0.13"
 

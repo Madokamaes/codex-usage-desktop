@@ -37,7 +37,7 @@ describe("Cloud Token dashboard", () => {
         });
       }
       response.writeHead(200, { "Content-Type": "application/json" })
-        .end(JSON.stringify({ collector: "ready", tasks }));
+        .end(JSON.stringify({ collector: "local", tasks }));
     });
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
@@ -53,6 +53,7 @@ describe("Cloud Token dashboard", () => {
       await $('input[name="cloud-key"]').setValue(secret);
       await $('form:has(input[name="cloud-server"]) button[type="submit"]').click();
       await $('input[name="cloud-device"]').waitForDisplayed({ timeout: 12_000 });
+      await expect($('[data-testid="cloud-capture-toggle"]')).toBeDisplayed();
       await $('input[name="cloud-device"]').setValue("Current PC");
       await $('input[name="cloud-task"]').setValue(task);
       await $('form:has(input[name="cloud-task"]) button[type="submit"]').click();

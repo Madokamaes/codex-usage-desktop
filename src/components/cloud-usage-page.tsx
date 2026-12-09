@@ -44,9 +44,26 @@ export function CloudUsagePage() {
     return savedServer && savedKey ? { server: savedServer, apiKey: savedKey } : null;
   });
   const [report, setReport] = useState<Report | null>(null);
+  const [captureStatus, setCaptureStatus] = useState("local_disabled");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const requestId = useRef(0);
+
+  useEffect(() => {
+    if (report?.collector !== "local") return;
+    let active = true;
+    const refreshStatus = () => {
+      void invoke<string>("cloud_capture_status").then((value) => {
+        if (active) setCaptureStatus(value);
+      }).catch(() => {});
+    };
+    refreshStatus();
+    const timer = window.setInterval(refreshStatus, 4_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [report?.collector]);
 
   useEffect(() => {
     if (!connection) return;
@@ -78,6 +95,10 @@ export function CloudUsagePage() {
     setError("");
     try {
       const data = await requestReport(next);
+      if (connection && (connection.server !== next.server || connection.apiKey !== next.apiKey)) {
+        await invoke("set_cloud_capture", { ...connection, enabled: false });
+        setCaptureStatus("local_disabled");
+      }
       localStorage.setItem(addressKey, next.server);
       sessionStorage.setItem(sessionKey, next.apiKey);
       requestId.current++;
@@ -108,6 +129,21 @@ export function CloudUsagePage() {
       requestId.current++;
       setReport(next);
       setTask("");
+    } catch (failure) {
+      setError(typeof failure === "string" ? failure : "cloud_request");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleCapture() {
+    if (!connection) return;
+    const enabled = captureStatus === "local_disabled";
+    setBusy(true);
+    setError("");
+    try {
+      await invoke("set_cloud_capture", { ...connection, enabled });
+      setCaptureStatus(enabled ? "local_waiting" : "local_disabled");
     } catch (failure) {
       setError(typeof failure === "string" ? failure : "cloud_request");
     } finally {
@@ -173,9 +209,17 @@ export function CloudUsagePage() {
                 </label>
                 <Button disabled={busy} type="submit">{t("cloud_usage.add")}</Button>
               </form>
-              <p role="status" className="text-sm text-muted-foreground">
-                {t(`cloud_usage.collector.${report.collector}`, { defaultValue: t("cloud_usage.collector.cloud_unavailable") })}
-              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                {report.collector === "local" && (
+                  <Button data-testid="cloud-capture-toggle" variant="secondary" disabled={busy} onClick={() => void toggleCapture()}>
+                    {t(captureStatus === "local_disabled" ? "cloud_usage.start_capture" : "cloud_usage.stop_capture")}
+                  </Button>
+                )}
+                <p role="status" className="text-sm text-muted-foreground">
+                  {t(`cloud_usage.collector.${report.collector === "local" ? captureStatus : report.collector}`,
+                    { defaultValue: t("cloud_usage.collector.cloud_unavailable") })}
+                </p>
+              </div>
             </CardContent>
           </Card>
 

@@ -1,5 +1,6 @@
 mod accounts;
 mod background_process;
+mod cloud_capture;
 mod cloud_usage;
 mod query_cache;
 mod codex_environment;
@@ -1011,6 +1012,7 @@ pub fn run() {
                 pricing_cache_path: pricing_cache_path.clone(),
                 window_activation_marker_path: app_data_dir.join("codex-window-activation.json"),
             });
+            app.manage(cloud_capture::CloudCapture::default());
             let background_refresh_schedule = Arc::new(BackgroundRefreshSchedule::new());
             app.manage(background_refresh_schedule.clone());
 
@@ -1090,6 +1092,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            cloud_capture::set_cloud_capture,
+            cloud_capture::cloud_capture_status,
             cloud_usage::fetch_cloud_usage,
             scan_usage,
             refresh_usage_data,
