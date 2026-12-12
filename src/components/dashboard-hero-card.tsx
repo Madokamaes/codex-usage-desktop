@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { CodexLimitsResponse, ExportFormat, OverviewResponse, RangeKey } from "@/lib/api";
 import { formatCompactNumber, formatCurrencyShort, formatNumber, formatPercent } from "@/lib/formatters";
-import { unpricedTokens } from "@/lib/model-analytics";
+import { unpricedModels, unpricedTokens } from "@/lib/model-analytics";
 import { formatDuration, getRangeLabel } from "@/lib/usage-dashboard";
 import type { MetricCardData } from "@/lib/usage-dashboard";
 import { UsageTrendsCard } from "@/components/usage-trends-card";
@@ -74,9 +74,9 @@ export function DashboardHeroCard({
   return (
     <Card className="overflow-hidden rounded-lg border-border/80 bg-gradient-to-br from-surface via-surface to-primary/5">
       <div className="p-4 lg:p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-1">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">{t("hero.overview_label", { defaultValue: "Overview" })}</p>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <p className="rounded-md bg-primary/10 px-2 py-1 text-[11px] font-semibold text-primary">{t("hero.overview_label", { defaultValue: "Overview" })}</p>
             <div className="flex items-center gap-2">
               <h1 className="font-display text-2.5xl font-bold tracking-display text-foreground sm:text-3xl">
                 {t("hero.title")}
@@ -129,8 +129,8 @@ export function DashboardHeroCard({
                   </p>
                 </div>
                 {unpriced > 0 && (
-                  <p role="status" className="text-xs font-medium text-amber-700 dark:text-amber-400">
-                    {t("models.unpriced_tokens", { tokens: formatNumber(unpriced) })}
+                  <p role="status" className="break-words text-xs font-medium text-amber-700 dark:text-amber-400">
+                    {t("models.unpriced_tokens", { tokens: formatNumber(unpriced), models: unpricedModels(models) })}
                   </p>
                 )}
               </div>

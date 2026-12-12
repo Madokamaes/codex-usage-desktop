@@ -1,4 +1,10 @@
 {
+  "3.9.2": {
+    "releasedAt": "2026-12-12T11:52:00+08:00",
+    "zh": "- 用量统计排除 codex-auto-review 自动审查 Token，历史数据在首次扫描时更新。\n- 未计价提示列出来源模型。顶部导航保持横排，调整日均消耗和缓存命中率的间距，避免数字重叠。",
+    "en": "- Exclude codex-auto-review tokens from usage totals and update historical counts on the first scan.\n- Show model names for unpriced tokens. Keep navigation labels horizontal and give daily averages and cache hits room to fit.",
+    "ja": "- codex-auto-review の自動審査トークンを集計から除外。初回スキャン時に過去の使用量も更新します。\n- 単価が不明なモデル名を表示。上部のタブを横書きにし、日平均とキャッシュヒット率の数値が重ならないようにしました。"
+  },
   "3.9.1": {
     "releasedAt": "2026-12-12T11:18:00+08:00",
     "zh": "- 修复 GPT-6.3 Astra 在价格更新失败时费用显示为零的问题，升级后自动重算历史会话。\n- 仪表盘和模型页提示未计价的 Token 数。价格下载遇到暂时性网络故障时会自动重试，打开仪表盘无需等待下载。\n- 新增可选的 Cloud Token 页面，可通过自建同步服务按发起设备查看已采集的云端用量。",

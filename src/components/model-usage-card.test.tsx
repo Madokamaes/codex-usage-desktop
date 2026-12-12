@@ -85,7 +85,7 @@ describe("model analytics", () => {
     rerender(<ModelUsageCard models={[model("solo", 1_200, { pricingStatus: "unavailable", inputCostPerMillionTokens: null, cachedInputCostPerMillionTokens: null, outputCostPerMillionTokens: null, effectiveCostPerMillionTokens: null, costUSD: 0 })]} />);
     const row = document.querySelector("[data-model-row='solo']") as HTMLElement;
     expect(within(row).getAllByText("Pricing unavailable")).toHaveLength(5);
-    expect(screen.getByText("Cost excludes 1,200 tokens with no available price.")).toBeInTheDocument();
+    expect(screen.getByText("Cost excludes 1,200 tokens from solo because pricing is unavailable.")).toBeInTheDocument();
     expect(within(row).queryByText("$0.00")).not.toBeInTheDocument();
     expect(screen.getByText("Token composition")).toBeInTheDocument();
 

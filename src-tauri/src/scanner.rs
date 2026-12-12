@@ -14,6 +14,7 @@ use crate::{
     throughput::ThroughputParser,
     types::{
         DailyUsageRow, ModelUsage, ProjectUsage, ScanMetrics, ScanResponse, SessionQuotaWindowUsage,
+        AUTO_REVIEW_MODEL,
     },
 };
 use chrono::{DateTime, Utc};
@@ -171,13 +172,15 @@ fn load_daily_rows(
         }
         if let Some(mut rollup) =
             query_session_file_rollup(db, &file.cache_key, file.modified_at_ms, file.size_bytes)?
+                // Rebuild only pre-upgrade sessions that included review usage.
+                .filter(|cached| !cached.rows.iter().any(|row| row.models.contains_key(AUTO_REVIEW_MODEL)))
         {
             metrics.files_reused += 1;
-            if rollup
+            if (!rollup.rows.is_empty() && rollup
                 .prompt_title
                 .as_deref()
                 .unwrap_or_default()
-                .is_empty()
+                .is_empty())
                 || rollup.quota_usage.is_none()
             {
                 if backfill_session_metadata(&file.path, timezone, &mut rollup) {
@@ -359,7 +362,10 @@ fn load_session_file_with_quota(
         };
 
         let info = payload.get("info").unwrap_or(&Value::Null);
-        extract_quota_snapshots(payload, timestamp, &mut quota_snapshots);
+        if let Some(model) = extract_model(&merge_payload_info(payload, info)) {
+            current_model = Some(model);
+            current_model_is_fallback = false;
+        }
         let last_usage = normalize_raw_usage(info.get("last_token_usage"));
         let total_usage = normalize_raw_usage(info.get("total_token_usage"));
         let raw = last_usage.or_else(|| {
@@ -371,6 +377,12 @@ fn load_session_file_with_quota(
         if let Some(total_usage) = total_usage {
             previous_totals = Some(total_usage);
         }
+
+        // Advance cumulative counters before filtering so later turns get the right delta.
+        if current_model.as_deref() == Some(AUTO_REVIEW_MODEL) {
+            continue;
+        }
+        extract_quota_snapshots(payload, timestamp, &mut quota_snapshots);
 
         let Some(raw) = raw else {
             continue;
@@ -390,34 +402,19 @@ fn load_session_file_with_quota(
             continue;
         }
 
-        let extracted_model = extract_model(&merge_payload_info(payload, info));
-        let mut is_fallback_model = false;
-        if let Some(model) = extracted_model.clone() {
-            current_model = Some(model);
-            current_model_is_fallback = false;
-        }
-
-        let model = extracted_model
-            .or_else(|| current_model.clone())
-            .unwrap_or_else(|| {
-                is_fallback_model = true;
-                current_model_is_fallback = true;
-                current_model = Some(LEGACY_FALLBACK_MODEL.to_string());
-                LEGACY_FALLBACK_MODEL.to_string()
-            });
-
-        if current_model_is_fallback && current_model.as_deref() == Some(model.as_str()) {
-            is_fallback_model = true;
-        }
+        let model = current_model.get_or_insert_with(|| {
+            current_model_is_fallback = true;
+            LEGACY_FALLBACK_MODEL.to_string()
+        });
 
         events.push(UsageEvent {
             timestamp,
-            model,
+            model: model.clone(),
             project_path: current_project_path
                 .clone()
                 .unwrap_or_else(|| "Unknown".to_string()),
             usage,
-            is_fallback_model,
+            is_fallback_model: current_model_is_fallback,
         });
     }
 
@@ -425,6 +422,9 @@ fn load_session_file_with_quota(
     // Timing observations add no usage: token_count accounts for those tokens.
     // Store their additive statistics in the existing per-model rollups.
     for sample in throughput.into_samples() {
+        if sample.model == AUTO_REVIEW_MODEL {
+            continue;
+        }
         events.push(UsageEvent {
             timestamp: sample.timestamp,
             model: sample.model,
@@ -1701,6 +1701,10 @@ mod tests {
             )
         )
         .unwrap();
+        write!(file, "\n{}", token_event(
+            "2026-05-08T09:01:00.000Z", "codex-auto-review",
+            1100, 200, 400, 1500, 100, 0, 100, 200,
+        )).unwrap();
         drop(file);
 
         let pricing_source = PricingSource::embedded();
@@ -1735,6 +1739,9 @@ mod tests {
         assert_eq!(second.metrics.files_parsed, 0);
         assert_eq!(second.metrics.files_reused, 1);
         assert_eq!(second.imported_days, 1);
+        let rows = crate::db::query_all_daily_rows(&db).unwrap();
+        assert_eq!(rows[0].total_tokens, 1300);
+        assert!(!rows[0].models.contains_key("codex-auto-review"));
 
         crate::db::reset_usage_state(&db).unwrap();
         let third = scan_codex_usage(

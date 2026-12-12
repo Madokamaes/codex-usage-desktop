@@ -7,7 +7,7 @@ use crate::{
     types::{
         DailyUsageRow, ModelUsage, SessionReplayAgent, SessionReplayDetail, SessionReplayItem,
         SessionReplayMessage, SessionReplayPatchResult, SessionReplaySummary,
-        SessionReplayTokenEvent, SessionReplayToolCall, SessionReplayTurn,
+        SessionReplayTokenEvent, SessionReplayToolCall, SessionReplayTurn, AUTO_REVIEW_MODEL,
     },
 };
 use chrono::{DateTime, Utc};
@@ -611,17 +611,21 @@ impl ReplayParseState {
             return;
         }
 
+        let model = extract_model(&merge_payload_info(payload, info))
+            .or_else(|| self.current_model.clone())
+            .unwrap_or_else(|| LEGACY_FALLBACK_MODEL.to_string());
+        self.current_model = Some(model.clone());
+        if model == AUTO_REVIEW_MODEL {
+            self.token_target_tool = None;
+            return;
+        }
+
         if let Some(parsed_time) = parsed_time {
             self.first_token_at = Some(
                 self.first_token_at
                     .map_or(parsed_time, |first| first.min(parsed_time)),
             );
         }
-
-        let model = extract_model(&merge_payload_info(payload, info))
-            .or_else(|| self.current_model.clone())
-            .unwrap_or_else(|| LEGACY_FALLBACK_MODEL.to_string());
-        self.current_model = Some(model.clone());
 
         let turn_id = self
             .current_turn_id

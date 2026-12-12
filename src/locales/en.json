@@ -385,7 +385,7 @@
     "no_data": "No model activity in this window.",
     "other": "Other",
     "pricing_unavailable": "Pricing unavailable",
-    "unpriced_tokens": "Cost excludes {{tokens}} tokens with no available price.",
+    "unpriced_tokens": "Cost excludes {{tokens}} tokens from {{models}} because pricing is unavailable.",
     "quota": {
       "title": "Estimated model quota consumption",
       "subtitle": "Estimated total for the selected period and per million tokens from single-model session snapshots. Each integer-percent snapshot pair adds ±1 percentage point of uncertainty; concurrent sessions may affect attribution.",

@@ -384,7 +384,7 @@
     "no_data": "在所选时间范围内没有模型活动。",
     "other": "其他",
     "pricing_unavailable": "暂无定价",
-    "unpriced_tokens": "有 {{tokens}} 个 Token 暂无定价，未计入费用。",
+    "unpriced_tokens": "{{models}} 暂无定价，{{tokens}} 个 Token 未计入费用。",
     "quota": {
       "title": "模型限额消耗估算",
       "subtitle": "根据同一模型的历史会话快照估算所选时段总消耗和每百万 Token 消耗。快照只显示整数百分比，每组读数按 ±1 个百分点计入区间；其他会话同时运行时可能影响归因。",

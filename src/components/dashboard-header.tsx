@@ -77,9 +77,9 @@ export function DashboardHeader({
 
   return (
     <header className="pb-2">
-      <div className="flex items-end justify-between border-b border-border/80">
-        <div className="flex items-center gap-4 -mb-px min-w-0">
-          <nav className="flex max-w-full items-center gap-6 overflow-x-auto sm:gap-8" aria-label={t("range_switcher.aria_select_range")}>
+      <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-2 border-b border-border/80">
+        <div className="-mb-px flex min-w-0 max-w-full items-center gap-4">
+          <nav className="flex min-w-0 items-center gap-4 overflow-x-auto xl:gap-6 [&>button]:shrink-0 [&>button]:whitespace-nowrap" aria-label={t("range_switcher.aria_select_range")}>
             <button
               type="button"
               role="tab"
@@ -166,7 +166,7 @@ export function DashboardHeader({
               role="tab"
               aria-selected={view === "cloud"}
               data-testid="cloud-nav-tab"
-              className={`whitespace-nowrap border-b-2 px-0 pb-2 pt-1 text-sm font-medium transition ${
+              className={`border-b-2 px-0 pb-2 pt-1 text-sm font-medium transition ${
                 view === "cloud"
                   ? "border-primary text-foreground"
                   : "border-transparent text-muted-foreground hover:text-foreground"
@@ -210,7 +210,7 @@ export function DashboardHeader({
               type="button"
               onClick={onUpgrade}
               disabled={isInstallingUpdate}
-              className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-indigo-500 to-purple-600 px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:from-indigo-400 hover:to-purple-500 hover:shadow-indigo-500/30 transition-all duration-200 animate-pulse hover:animate-none active:scale-95 cursor-pointer mb-2"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-indigo-500 to-purple-600 px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:from-indigo-400 hover:to-purple-500 hover:shadow-indigo-500/30 transition-all duration-200 animate-pulse hover:animate-none active:scale-95 cursor-pointer mb-2"
               title={t("header.upgrade_title")}
             >
               <Sparkles className="h-3 w-3 animate-pulse" />
@@ -219,7 +219,7 @@ export function DashboardHeader({
           )}
         </div>
 
-        <div className="pb-2 shrink-0 flex items-center gap-3">
+        <div className="ml-auto flex max-w-full items-center gap-3 whitespace-nowrap pb-2">
           <label className="relative flex items-center">
             <UserRound className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted-foreground" />
             <span className="sr-only">{t("accounts.filter_label")}</span>
@@ -240,8 +240,8 @@ export function DashboardHeader({
             </select>
           </label>
           {overview && (
-            <div className="hidden sm:flex flex-col items-end text-right leading-tight select-none">
-              <div className="flex items-center gap-1.5 text-[11px] font-medium text-foreground">
+            <div className="hidden min-w-0 flex-col items-end text-right leading-tight select-none sm:flex">
+              <div className="flex max-w-full items-center gap-1.5 text-[11px] font-medium text-foreground">
                 <span className="relative flex h-1.5 w-1.5 shrink-0">
                   <span className={`absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75 ${isSynced ? "" : "hidden"}`}></span>
                   <span className={`relative inline-flex h-1.5 w-1.5 rounded-full ${isSynced ? "bg-success" : "bg-warning"}`}></span>
@@ -250,7 +250,7 @@ export function DashboardHeader({
                 <span className="text-muted-foreground/30">·</span>
                 <span className="text-muted-foreground font-normal truncate max-w-[280px]">{scanMessage}</span>
               </div>
-              <div className="text-[10px] text-muted-foreground/75 mt-0.5">
+              <div className="mt-0.5 max-w-full truncate text-[10px] text-muted-foreground/75" title={updatedLabel}>
                 {updatedLabel}
               </div>
             </div>

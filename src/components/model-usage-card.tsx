@@ -10,6 +10,7 @@ import {
   priceTones,
   sortModels,
   tokenBreakdown,
+  unpricedModels,
   unpricedTokens,
   type ModelRow,
   type ModelSort,
@@ -126,8 +127,8 @@ export function ModelUsageCard({ models }: ModelUsageCardProps) {
       </div>
 
       {unpriced > 0 && (
-        <p role="status" className="text-sm font-medium text-amber-700 dark:text-amber-400">
-          {t("models.unpriced_tokens", { tokens: formatNumber(unpriced) })}
+        <p role="status" className="break-words text-sm font-medium text-amber-700 dark:text-amber-400">
+          {t("models.unpriced_tokens", { tokens: formatNumber(unpriced), models: unpricedModels(models) })}
         </p>
       )}
       <Card data-testid="model-quota-estimates">

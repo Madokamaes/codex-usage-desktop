@@ -312,7 +312,7 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
         </div>
 
         {showTps ? <p className="text-[10px] leading-relaxed text-muted-foreground" title={t("throughput.explanation")}>{daily.some((day) => tokensPerSecond(day.throughput) !== null) ? t("throughput.chart_note") : t("throughput.no_data")}</p> : null}
-        {metrics.length > 0 ? <div className={cn("grid overflow-hidden rounded-lg border border-border/70 bg-surface/70", metrics.length > 4 ? "sm:grid-cols-5" : "sm:grid-cols-4")}>
+        {metrics.length > 0 ? <div className={cn("grid overflow-hidden rounded-lg border border-border/70 bg-surface/70 [container-type:inline-size]", metrics.length > 4 ? "sm:grid-cols-[1fr_0.85fr_minmax(max-content,1.4fr)_1.2fr_1fr]" : "sm:grid-cols-4")}>
           {metrics.map((metric) => (
             <SummaryCell key={metric.label} metric={metric} cacheHitRate={cacheHitRate} />
           ))}
@@ -348,19 +348,19 @@ function SummaryCell({
 
   return (
     <div data-metric-kind={metric.kind} title={metric.kind === "throughput" ? t("throughput.explanation") : metric.detail} className={cn(
-      "group relative border-b border-border/70 p-2 sm:p-2.5 transition-all duration-300 last:border-b-0 hover:bg-muted/10 sm:border-b-0 sm:border-r sm:last:border-r-0",
+      "group relative border-b border-border/70 p-2 transition-all duration-300 last:border-b-0 hover:bg-muted/10 sm:border-b-0 sm:border-r sm:last:border-r-0",
       style.accent,
     )}>
-      <div className="flex min-h-[56px] items-center justify-between gap-3">
+      <div className="flex min-h-[56px] items-center justify-between gap-1">
         <div className="space-y-0.5 flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <span className={cn("h-2 w-2 rounded-full", style.dot)} />
+          <div className="flex items-center gap-1.5">
+            <span className={cn("h-2 w-2 shrink-0 rounded-full", style.dot)} />
             <p className="text-[9px] sm:text-[10px] uppercase font-bold text-muted-foreground tracking-wider leading-none">
               {metric.label}
             </p>
           </div>
           <div className="pt-0.5">
-            <p className="text-base sm:text-lg font-extrabold tracking-tight text-foreground leading-none whitespace-nowrap" title={metric.value}>
+            <p className="text-[clamp(14px,2.5cqw,18px)] font-extrabold tracking-tight text-foreground leading-none" title={metric.value}>
               {metric.value}
               {metric.kind === "throughput" ? <span className="ml-1 text-[10px] font-medium text-muted-foreground">t/s</span> : null}
             </p>
