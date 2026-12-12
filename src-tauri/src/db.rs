@@ -863,25 +863,52 @@ pub fn recalculate_daily_costs(
     db: &mut Connection,
     pricing_source: &PricingSource,
 ) -> Result<(), String> {
-    let rows = query_all_daily_rows(db)?;
-    let tx = db.transaction().map_err(|error| error.to_string())?;
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|error| error.to_string())?;
+    let rows = query_all_daily_rows(&tx)?;
+    let mut rates = BTreeMap::new();
+    let mut cost = |row: &DailyUsageRow| {
+        row.models.iter().map(|(model, usage)| {
+            let rate = rates.entry(model.clone())
+                .or_insert_with(|| pricing_source.pricing_for_model(model));
+            calculate_cost_usd(usage, *rate)
+        }).sum::<f64>()
+    };
     {
         let mut statement = tx
             .prepare("UPDATE daily_usage_rollups SET cost_usd = ? WHERE date = ?")
             .map_err(|error| error.to_string())?;
         for row in rows {
-            let cost = row
-                .models
-                .iter()
-                .map(|(model, usage)| {
-                    calculate_cost_usd(usage, pricing_source.pricing_for_model(model))
-                })
-                .sum::<f64>();
             statement
-                .execute(params![cost, row.date])
+                .execute(params![cost(&row), row.date])
                 .map_err(|error| error.to_string())?;
         }
     }
+    // Session lists, replay and subagent totals read their own cached daily costs.
+    // Patch only those fields, preserving timestamps, account attribution and quota data.
+    let mut changes = Vec::new();
+    {
+        let mut query = tx.prepare("SELECT rowid, rows_json FROM session_file_rollups")
+            .map_err(|e| e.to_string())?;
+        let mut records = query.query([]).map_err(|e| e.to_string())?;
+        while let Some(record) = records.next().map_err(|e| e.to_string())? {
+            let id: i64 = record.get(0).map_err(|e| e.to_string())?;
+            let json: String = record.get(1).map_err(|e| e.to_string())?;
+            let Ok(days) = serde_json::from_str::<Vec<DailyUsageRow>>(&json) else { continue };
+            for (index, day) in days.iter().enumerate() {
+                let updated = cost(day);
+                if (updated - day.cost_usd).abs() > 1e-10 {
+                    changes.push((id, format!("$[{index}].costUSD"), updated));
+                }
+            }
+        }
+    }
+    for (id, field, updated) in changes {
+        tx.execute("UPDATE session_file_rollups SET rows_json = json_set(rows_json, ?, ?) WHERE rowid = ?",
+            params![field, updated, id]).map_err(|e| e.to_string())?;
+    }
+    tx.execute("INSERT OR REPLACE INTO app_metadata (key, value) VALUES ('session_costs_repriced', '1')", [])
+        .map_err(|e| e.to_string())?;
     tx.commit().map_err(|error| error.to_string())
 }
 
@@ -1312,7 +1339,19 @@ mod tests {
         )
         .unwrap();
 
+        let mut cached = query_all_daily_rows(&db).unwrap();
+        cached[0].cost_usd = 0.0;
+        cached[0].models = BTreeMap::from([("gpt-6.3-astra".into(), ModelUsage {
+            input_tokens: 1_000_000, cached_input_tokens: 200_000, output_tokens: 300_000,
+            total_tokens: 1_300_000, ..Default::default()
+        })]);
+        upsert_session_file_rollups(&mut db, &[SessionFileRollup {
+            path: "cached.jsonl".into(), modified_at_ms: 1, size_bytes: 10,
+            rows: cached, prompt_title: None, quota_usage: None,
+        }], "2026-09-23T00:00:00Z").unwrap();
         recalculate_daily_costs(&mut db, &PricingSource::embedded()).unwrap();
+        let record = query_session_rollup_record(&db, "cached.jsonl").unwrap().unwrap();
+        assert!((record.rows[0].cost_usd - 18.48).abs() < 1e-12);
 
         let rows = query_all_daily_rows(&db).unwrap();
         assert_eq!(pricing_models(&db).unwrap(), ["gpt-5"]);

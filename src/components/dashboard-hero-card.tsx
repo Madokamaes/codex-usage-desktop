@@ -4,7 +4,8 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { CodexLimitsResponse, ExportFormat, OverviewResponse, RangeKey } from "@/lib/api";
-import { formatCompactNumber, formatCurrencyShort, formatPercent } from "@/lib/formatters";
+import { formatCompactNumber, formatCurrencyShort, formatNumber, formatPercent } from "@/lib/formatters";
+import { unpricedTokens } from "@/lib/model-analytics";
 import { formatDuration, getRangeLabel } from "@/lib/usage-dashboard";
 import type { MetricCardData } from "@/lib/usage-dashboard";
 import { UsageTrendsCard } from "@/components/usage-trends-card";
@@ -41,6 +42,7 @@ export function DashboardHeroCard({
 
   const totalCost = overview.totals.costUSD;
   const models = overview.models ?? [];
+  const unpriced = unpricedTokens(models);
   const projects = overview.projects ?? [];
 
   const buildCostDrivers = (items: Array<{ label: string; costUSD: number }>) =>
@@ -53,7 +55,8 @@ export function DashboardHeroCard({
         share: totalCost > 0 ? item.costUSD / totalCost : 0,
       }));
 
-  const topModels = buildCostDrivers(models.map((model) => ({ label: model.model, costUSD: model.costUSD })));
+  const topModels = buildCostDrivers(models.filter((model) => model.pricingStatus !== "unavailable")
+    .map((model) => ({ label: model.model, costUSD: model.costUSD })));
   const topProjects = buildCostDrivers(projects.map((project) => ({ label: projectLabel(project), costUSD: project.costUSD })));
   const topDates = buildCostDrivers(overview.daily.map((day) => ({ label: day.date, costUSD: day.costUSD })));
   const subscriptionExpiryLabel = formatSubscriptionExpiry(codexLimits?.subscriptionExpiresAt ?? null, t);
@@ -119,12 +122,17 @@ export function DashboardHeroCard({
                 <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t("hero.total_cost_label", { defaultValue: "Total cost" })} ({getRangeLabel(range, t)})</p>
                 <div className="flex flex-wrap items-end gap-2.5">
                   <p className="font-display text-4xl font-bold tracking-display text-foreground sm:text-5xl">
-                    {formatCurrencyShort(overview.totals.costUSD)}
+                    {unpriced > 0 && unpriced === overview.totals.totalTokens ? "—" : formatCurrencyShort(totalCost)}
                   </p>
                   <p className="pb-1 text-sm font-medium text-success">
                     {formatCompactNumber(overview.totals.totalTokens)} tokens
                   </p>
                 </div>
+                {unpriced > 0 && (
+                  <p role="status" className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                    {t("models.unpriced_tokens", { tokens: formatNumber(unpriced) })}
+                  </p>
+                )}
               </div>
 
               {/* Account and Membership Info */}

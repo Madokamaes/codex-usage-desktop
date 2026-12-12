@@ -76,12 +76,10 @@ struct PricingCache {
 }
 
 static PRICING_REFRESH_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+// Dashboard reads need only wait for the file write, never for a network retry.
+static CACHE_FILE_LOCK: Mutex<()> = Mutex::new(());
 
 impl PricingSource {
-    pub fn load(cache_path: Option<PathBuf>) -> Self {
-        Self::load_with(cache_path, load_remote_pricing)
-    }
-
     pub fn load_for_models<I>(cache_path: Option<PathBuf>, models: I) -> Self
     where
         I: IntoIterator<Item = String>,
@@ -107,10 +105,6 @@ impl PricingSource {
     }
 
     pub fn load_cached_or_embedded(cache_path: Option<PathBuf>) -> Self {
-        let _guard = PRICING_REFRESH_LOCK
-            .get_or_init(|| Mutex::new(()))
-            .lock()
-            .ok();
         let mut cache = cache_path
             .as_deref()
             .ok_or_else(|| "Pricing cache path missing".to_string())
@@ -125,6 +119,7 @@ impl PricingSource {
         }
     }
 
+    #[cfg(test)]
     fn load_with<F>(cache_path: Option<PathBuf>, load_remote: F) -> Self
     where
         F: FnOnce() -> Result<BTreeMap<String, LiteLlmModelPricing>, String>,
@@ -448,24 +443,46 @@ pub fn calculate_cost_usd(usage: &ModelUsage, pricing: Pricing) -> f64 {
 
 fn load_remote_pricing() -> Result<BTreeMap<String, LiteLlmModelPricing>, String> {
     let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(5))
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(20))
         .build()
         .map_err(|error| error.to_string())?;
-    let response = client
-        .get(LITELLM_PRICING_URL)
-        .send()
-        .map_err(|error| error.to_string())?;
-    if !response.status().is_success() {
-        return Err(format!(
-            "Failed to fetch pricing data: {}",
-            response.status()
-        ));
+    let mut retried = false;
+    loop {
+        // Read the body separately so a stalled download isn't logged as invalid JSON.
+        let response = client.get(LITELLM_PRICING_URL).send()
+            .and_then(reqwest::blocking::Response::error_for_status);
+        let downloading = response.is_ok();
+        match response.and_then(reqwest::blocking::Response::bytes) {
+            Ok(bytes) => {
+                let raw = serde_json::from_slice(&bytes)
+                    .map_err(|error| format!("Invalid pricing JSON ({} bytes): {error}", bytes.len()))?;
+                let pricing = filter_chat_pricing(raw);
+                if pricing.is_empty() {
+                    return Err("Pricing response contained no chat token rates".to_string());
+                }
+                return Ok(pricing);
+            }
+            Err(error) => {
+                let stage = match (downloading, error.is_timeout()) {
+                    (true, true) => "download timeout",
+                    (true, false) => "download failed",
+                    (false, true) if error.is_connect() => "connection timeout",
+                    (false, true) => "response timeout",
+                    (false, false) => "request failed",
+                };
+                let message = format!("Pricing {stage}: {error:?}");
+                let transient = downloading || error.is_timeout() || error.is_connect()
+                    || error.status().is_some_and(|s| s.is_server_error() || s.as_u16() == 408);
+                if retried || !transient {
+                    return Err(message);
+                }
+                log::warn!("{message}. Retrying once.");
+                retried = true;
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        }
     }
-
-    let raw = response
-        .json::<BTreeMap<String, serde_json::Value>>()
-        .map_err(|error| error.to_string())?;
-    Ok(filter_chat_pricing(raw))
 }
 
 fn filter_chat_pricing(
@@ -482,6 +499,7 @@ fn filter_chat_pricing(
 }
 
 fn read_cache(path: &Path) -> Result<PricingCache, String> {
+    let _guard = CACHE_FILE_LOCK.lock().map_err(|error| error.to_string())?;
     let content = fs::read_to_string(path).map_err(|error| error.to_string())?;
     let cache: PricingCache = serde_json::from_str(&content).map_err(|error| error.to_string())?;
     if cache.version != CACHE_VERSION {
@@ -513,6 +531,7 @@ fn write_cache(path: &Path, cache: &PricingCache) -> Result<(), String> {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     let content = serde_json::to_string(cache).map_err(|error| error.to_string())?;
+    let _guard = CACHE_FILE_LOCK.lock().map_err(|error| error.to_string())?;
     fs::write(path, content).map_err(|error| error.to_string())
 }
 
@@ -536,6 +555,9 @@ fn embedded_pricing() -> BTreeMap<String, LiteLlmModelPricing> {
         // Standard rates verified 2026-10-27 (USD/token):
         // https://developers.openai.com/api/docs/models/gpt-6.1-terra
         ("gpt-6.1-terra", 1.0e-6, 5.0e-8, 5.0e-6),
+        // Standard rates verified 2026-12-12 (USD/token):
+        // https://developers.openai.com/api/docs/models/gpt-6.3-astra
+        ("gpt-6.3-astra", 8.0e-6, 4.0e-7, 4.0e-5),
     ]
     .into_iter()
     .map(|(model, input, cached, output)| {

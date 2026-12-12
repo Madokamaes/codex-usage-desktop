@@ -224,6 +224,10 @@ pub fn get_overview_for_account(
     for day in &daily {
         throughput.merge(&day.throughput);
     }
+    let priced_tokens: i64 = models.iter()
+        .filter(|model| model.pricing_status != crate::types::PricingStatus::Unavailable)
+        .map(|model| model.total_tokens)
+        .sum();
     Ok(OverviewResponse {
         range: range.to_string(),
         days,
@@ -246,10 +250,10 @@ pub fn get_overview_for_account(
             } else {
                 cached_input_tokens as f64 / input_tokens as f64
             },
-            cost_per_million_tokens: if total_tokens == 0 {
+            cost_per_million_tokens: if priced_tokens == 0 {
                 0.0
             } else {
-                cost_usd / total_tokens as f64 * 1_000_000.0
+                cost_usd / priced_tokens as f64 * 1_000_000.0
             },
         },
         models,

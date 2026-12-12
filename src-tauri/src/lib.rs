@@ -84,10 +84,10 @@ fn scan_usage_blocking(
     let pricing_ms = pricing_started.elapsed().as_millis();
     let mut response = scanner::scan_codex_usage(&mut db, &pricing_source, None, None)?;
     let models = db::pricing_models(&db)?;
-    let pricing_source =
+    let refreshed =
         pricing::PricingSource::load_for_models(Some(pricing_cache_path.to_path_buf()), models);
-    if pricing_source.was_refreshed() {
-        db::recalculate_daily_costs(&mut db, &pricing_source)?;
+    if refreshed.was_refreshed() {
+        db::recalculate_daily_costs(&mut db, &refreshed)?;
     }
     response.metrics.pricing_ms = pricing_started.elapsed().as_millis().max(pricing_ms);
     Ok(response)
@@ -97,10 +97,14 @@ fn load_usage_pricing(
     db: &mut rusqlite::Connection,
     pricing_cache_path: &Path,
 ) -> Result<pricing::PricingSource, String> {
-    let models = db::pricing_models(db)?;
+    // The background scan and explicit refresh handle network I/O.
     let pricing_source =
-        pricing::PricingSource::load_for_models(Some(pricing_cache_path.to_path_buf()), models);
-    if pricing_source.was_refreshed() {
+        pricing::PricingSource::load_cached_or_embedded(Some(pricing_cache_path.to_path_buf()));
+    // Older versions could have a current catalog but stale per-session costs.
+    if !db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM app_metadata WHERE key = 'session_costs_repriced')",
+        [], |row| row.get::<_, bool>(0),
+    ).map_err(|e| e.to_string())? {
         db::recalculate_daily_costs(db, &pricing_source)?;
     }
     Ok(pricing_source)
@@ -265,7 +269,7 @@ async fn fetch_model_pricing_catalog(
 ) -> Result<ModelPricingCatalogResponse, String> {
     let pricing_cache_path = state.pricing_cache_path.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        Ok(pricing::PricingSource::load(Some(pricing_cache_path)).catalog())
+        Ok(pricing::PricingSource::load_cached_or_embedded(Some(pricing_cache_path)).catalog())
     })
     .await
     .map_err(|error| error.to_string())?

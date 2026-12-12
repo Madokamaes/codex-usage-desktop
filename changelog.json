@@ -1,4 +1,10 @@
 {
+  "3.9.1": {
+    "releasedAt": "2026-12-12T11:18:00+08:00",
+    "zh": "- 修复 GPT-6.3 Astra 在价格更新失败时费用显示为零的问题，升级后自动重算历史会话。\n- 仪表盘和模型页提示未计价的 Token 数。价格下载遇到暂时性网络故障时会自动重试，打开仪表盘无需等待下载。\n- 新增可选的 Cloud Token 页面，可通过自建同步服务按发起设备查看已采集的云端用量。",
+    "en": "- Fix zero cost estimates for GPT-6.3 Astra when pricing updates fail. The app recalculates past session costs after upgrading.\n- The dashboard and Models page show how many tokens have no price. Temporary network failures trigger one retry without blocking the dashboard.\n- The optional Cloud Token page shows recorded cloud usage by originating device with a self-hosted sync service.",
+    "ja": "- 料金の更新に失敗したときに GPT-6.3 Astra の推定費用がゼロになる問題を修正。更新後に過去のセッション費用を自動で再計算します。\n- ダッシュボードとモデル画面に単価が不明なトークン数を表示。通信障害時はバックグラウンドで一度再試行します。\n- Cloud Token 画面で、独自に設置した同期サーバーを使ってクラウド使用量をタスクの開始端末別に確認できます。"
+  },
   "3.9.0": {
     "releasedAt": "2026-11-04T13:01:38+08:00",
     "zh": "- 在项目详情中按账号和日期范围查看会话的每日 Token 用量。\n- 项目详情分为概览、模型和会话，项目入口移到仪表盘右边第一格。\n- 模型页显示各模型的缓存命中率及每日趋势。",

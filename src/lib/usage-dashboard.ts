@@ -1,6 +1,7 @@
 import type { ExportFormat, OverviewResponse, RangeKey } from "@/lib/api";
 import { formatCompactNumber, formatCurrencyShort, formatNumber, formatPercent } from "@/lib/formatters";
 import { formatTps, throughputCoverage } from "@/lib/throughput";
+import { unpricedTokens } from "@/lib/model-analytics";
 
 export type MetricCardKind = "tokens" | "average" | "cache" | "costPerMillion" | "throughput";
 
@@ -95,6 +96,7 @@ export function buildMetricCards(
   const formatAvg = t ? t("metrics.average.detail") : "Tokens & cost per day";
   const formatCache = t ? t("metrics.cache.detail", { tokens: formatCompactNumber(overview.totals.cachedInputTokens) }) : `${formatCompactNumber(overview.totals.cachedInputTokens)} cached tokens`;
   const formatCostM = t ? t("metrics.costPerMillion.detail") : "Blended cost per million";
+  const noPrices = overview.totals.totalTokens > 0 && unpricedTokens(overview.models ?? []) === overview.totals.totalTokens;
 
   return [
     {
@@ -114,7 +116,7 @@ export function buildMetricCards(
     {
       kind: "average",
       label: t ? t("metrics.average.label") : "Avg / Day",
-      value: `${formatCompactNumber(overview.totals.avgTokensPerDay)} / ${formatCurrencyShort(overview.totals.avgCostPerDay)}`,
+      value: `${formatCompactNumber(overview.totals.avgTokensPerDay)} / ${noPrices ? "—" : formatCurrencyShort(overview.totals.avgCostPerDay)}`,
       detail: formatAvg,
     },
     {
@@ -126,7 +128,7 @@ export function buildMetricCards(
     {
       kind: "costPerMillion",
       label: t ? t("metrics.costPerMillion.label") : "Cost / 1M",
-      value: `${formatCurrencyShort(overview.totals.costPerMillionTokens)}`,
+      value: noPrices ? "—" : formatCurrencyShort(overview.totals.costPerMillionTokens),
       detail: formatCostM,
     },
   ];

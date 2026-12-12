@@ -10,6 +10,7 @@ import {
   priceTones,
   sortModels,
   tokenBreakdown,
+  unpricedTokens,
   type ModelRow,
   type ModelSort,
   type PriceTone,
@@ -95,8 +96,10 @@ export function ModelUsageCard({ models }: ModelUsageCardProps) {
     effective: priceTones(models, "effectiveCostPerMillionTokens"),
   }), [models]);
   const cacheHitRate = totals.inputTokens > 0 ? totals.cachedInputTokens / totals.inputTokens : 0;
-  const effectiveRate = totals.totalTokens > 0 && models.some((model) => model.pricingStatus !== "unavailable")
-    ? totals.costUSD / totals.totalTokens * 1_000_000
+  const unpriced = unpricedTokens(models);
+  const pricedTokens = totals.totalTokens - unpriced;
+  const effectiveRate = pricedTokens > 0
+    ? totals.costUSD / pricedTokens * 1_000_000
     : null;
   const unavailable = t("models.pricing_unavailable");
   const quotaMaxPercent = Math.max(100, Math.ceil(Math.max(...models.flatMap((model) => [model.fiveHourQuota?.percent ?? 0, model.weeklyQuota?.percent ?? 0])) / 25) * 25);
@@ -109,7 +112,7 @@ export function ModelUsageCard({ models }: ModelUsageCardProps) {
   const summary = [
     [t("models.summary.active_models"), formatNumber(models.length)],
     [t("models.summary.total_tokens"), formatCompactNumber(totals.totalTokens)],
-    [t("models.summary.estimated_cost"), formatCurrency(totals.costUSD)],
+    [t("models.summary.estimated_cost"), unpriced > 0 && !pricedTokens ? unavailable : formatCurrency(totals.costUSD)],
     [t("models.summary.cache_hit"), formatPercent(cacheHitRate)],
     [t("models.summary.effective_price"), effectiveRate == null ? unavailable : formatCurrency(effectiveRate)],
   ];
@@ -122,6 +125,11 @@ export function ModelUsageCard({ models }: ModelUsageCardProps) {
         ))}
       </div>
 
+      {unpriced > 0 && (
+        <p role="status" className="text-sm font-medium text-amber-700 dark:text-amber-400">
+          {t("models.unpriced_tokens", { tokens: formatNumber(unpriced) })}
+        </p>
+      )}
       <Card data-testid="model-quota-estimates">
         <CardHeader><CardTitle>{t("models.quota.title")}</CardTitle><CardDescription>{t("models.quota.subtitle")}</CardDescription></CardHeader>
         <CardContent className="space-y-3">
@@ -223,7 +231,12 @@ export function ModelUsageCard({ models }: ModelUsageCardProps) {
                   <td className="border-b border-border/70 py-4 pr-4"><div className="flex items-center gap-2"><span data-model-swatch className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: modelColor }} /><span data-model-badge className="rounded-full border px-2 py-0.5 font-semibold text-foreground" style={{ borderColor: `${modelColor}66`, backgroundColor: `${modelColor}1a` }}>{model.model}</span></div><p className="mt-2 text-xs tabular-nums text-muted-foreground">{formatPercent(usageShare)} {t("models.of_usage")}</p><div className="mt-2"><span className="text-[10px] text-muted-foreground">{t("throughput.label")}</span><ThroughputMetric stats={model.throughput} outputTokens={model.outputTokens} /></div></td>
                   <td className="border-b border-border/70 px-4 py-4"><div className="mb-2 flex justify-between gap-4"><strong className="tabular-nums">{formatNumber(model.totalTokens)}</strong><span className="text-xs text-muted-foreground">{t("models.composition.input_total")} {formatNumber(model.inputTokens)} · {t("models.composition.cached")} {formatNumber(model.cachedInputTokens)} · {t("models.composition.output")} {formatNumber(model.outputTokens)}</span></div><TokenBar row={model} label={t("models.composition.bar_label", { input: formatNumber(parts.nonCachedInput), cached: formatNumber(parts.cachedInput), output: formatNumber(parts.output), total: formatNumber(model.totalTokens) })} /><p className="mt-2 text-xs text-muted-foreground">{t("models.summary.cache_hit")} <span className="font-semibold tabular-nums text-foreground">{model.inputTokens > 0 ? formatPercent(parts.cachedInput / model.inputTokens) : "—"}</span></p></td>
                   <td className="border-b border-border/70 px-4 py-4"><div className="grid grid-cols-4 gap-3 text-xs"><div title={t("models.prices.input_tooltip")}><p className="mb-1 text-muted-foreground">{t("models.prices.input")}</p><Price value={model.inputCostPerMillionTokens} tone={tones.input.get(model.model)!} unavailable={unavailable} /></div><div title={t("models.prices.cached_tooltip")}><p className="mb-1 text-muted-foreground">{t("models.prices.cached")}</p><Price value={model.cachedInputCostPerMillionTokens} tone={tones.cached.get(model.model)!} unavailable={unavailable} /></div><div title={t("models.prices.output_tooltip")}><p className="mb-1 text-muted-foreground">{t("models.prices.output")}</p><Price value={model.outputCostPerMillionTokens} tone={tones.output.get(model.model)!} unavailable={unavailable} /></div><div title={t("models.prices.effective_tooltip")}><p className="mb-1 text-muted-foreground">{t("models.prices.effective")}</p><Price value={model.effectiveCostPerMillionTokens} tone={tones.effective.get(model.model)!} unavailable={unavailable} /></div></div></td>
-                  <td className="border-b border-border/70 py-4 text-right"><p data-effective-tone={tones.effective.get(model.model)} className={cn("font-bold tabular-nums", priceToneClasses[tones.effective.get(model.model)!])}>{formatCurrency(model.costUSD)}</p><p className="mt-1 text-xs tabular-nums text-muted-foreground">{formatPercent(costShare)} {t("models.of_cost")}</p></td>
+                  <td className="border-b border-border/70 py-4 text-right">
+                    {model.pricingStatus === "unavailable" ? <span className="text-xs text-muted-foreground">{unavailable}</span> : <>
+                      <p data-effective-tone={tones.effective.get(model.model)} className={cn("font-bold tabular-nums", priceToneClasses[tones.effective.get(model.model)!])}>{formatCurrency(model.costUSD)}</p>
+                      <p className="mt-1 text-xs tabular-nums text-muted-foreground">{formatPercent(costShare)} {t("models.of_cost")}</p>
+                    </>}
+                  </td>
                 </tr>;
               })}</tbody>
             </table>
